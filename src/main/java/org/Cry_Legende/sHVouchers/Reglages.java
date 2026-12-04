@@ -12,6 +12,7 @@ import java.util.Set;
  *
  * @param bons      bons par identifiant en minuscules, dans l'ordre des fichiers
  * @param materiaux matières des bons, actuels et passés : les seules que la conversion regarde
+ * @param noms      noms des bons sans couleurs, actuels et passés : seul un objet qui en porte un est lu en entier
  */
 record Reglages(
         boolean survieSeulement,
@@ -26,5 +27,6 @@ record Reglages(
         Material menuPageSuivante,
         YamlConfiguration messages,
         Map<String, Bon> bons,
-        Set<Material> materiaux) {
+        Set<Material> materiaux,
+        Set<String> noms) {
 }

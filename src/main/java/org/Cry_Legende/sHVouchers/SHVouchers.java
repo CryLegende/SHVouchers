@@ -4,6 +4,7 @@ import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -29,10 +30,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -49,6 +52,10 @@ public final class SHVouchers extends JavaPlugin {
 
     static final String BYPASS = "shvouchers.bypass";
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final PlainTextComponentSerializer TEXTE = PlainTextComponentSerializer.plainText();
+    // Bouton droit gardé enfoncé : le jeu répète le clic toutes les 4 ticks (200 ms). Un clic plus rapproché que ça
+    // n'est pas un deuxième clic de confirmation.
+    private static final long MAINTENU_MS = 350;
 
     private NamespacedKey cleBon;
     private NamespacedKey cleAncienne;
@@ -57,12 +64,14 @@ public final class SHVouchers extends JavaPlugin {
     private ConversionObjets conversion;
     private Set<Material> materiauxConversion = Set.of();
 
-    // Joueurs qui ont cliqué une première fois un bon à confirmation : quel bon, jusqu'à quand
+    // Joueurs qui ont cliqué une première fois un bon à confirmation : quel bon, jusqu'à quand, dernier clic reçu
     private final Map<UUID, Attente> attentes = new ConcurrentHashMap<>();
+    // Tick du dernier bon traité par joueur : un clic sur un bloc arrive en deux paquets, un seul bon par clic
+    private final Map<UUID, Integer> dernierTick = new ConcurrentHashMap<>();
     private final AtomicLong utilisations = new AtomicLong();
     private final AtomicLong nanosUtilisations = new AtomicLong();
 
-    private record Attente(String bon, long fin) {
+    private record Attente(String bon, long fin, long dernier) {
     }
 
     /** Un bon reconnu dans un objet ; ancien : l'objet a une marque d'avant et doit devenir le bon actuel. */
@@ -101,6 +110,7 @@ public final class SHVouchers extends JavaPlugin {
         conversion = null;
         Menu.fermerTout(this);
         attentes.clear();
+        dernierTick.clear();
     }
 
     // ------------------------------------------------------------------ chargement
@@ -126,14 +136,19 @@ public final class SHVouchers extends JavaPlugin {
 
         Map<String, Bon> bons = lireBons(avant, problemes);
         Set<Material> materiaux = EnumSet.noneOf(Material.class);
-        bons.values().forEach(b -> materiaux.add(b.modele().getType()));
-        materiaux.addAll(materiauxConnus(materiaux));
+        Set<String> noms = new HashSet<>();
+        for (Bon b : bons.values()) {
+            materiaux.add(b.modele().getType());
+            String nom = nomSimple(b.modele());
+            if (nom != null) noms.add(nom);
+        }
+        connus(materiaux, noms);
 
         if (config == null) {
             // config.yml illisible au rechargement : ses anciennes valeurs restent, les bons et les textes changent
             return new Reglages(avant.survieSeulement(), avant.mainSecondaire(), avant.delaiConfirmationMs(), avant.journal(),
                     avant.sonRefus(), avant.sonMenuDon(), avant.sonMenuPage(), avant.interdits(), avant.menuPagePrecedente(),
-                    avant.menuPageSuivante(), messages, bons, Set.copyOf(materiaux));
+                    avant.menuPageSuivante(), messages, bons, Set.copyOf(materiaux), Set.copyOf(noms));
         }
         Set<String> interdits = new LinkedHashSet<>();
         config.getStringList("interdit-dans").forEach(s -> interdits.add(s.strip().toLowerCase(Locale.ROOT)));
@@ -150,7 +165,7 @@ public final class SHVouchers extends JavaPlugin {
                 Set.copyOf(interdits),
                 precedente == null ? Material.ARROW : precedente,
                 suivante == null ? Material.ARROW : suivante,
-                messages, bons, Set.copyOf(materiaux));
+                messages, bons, Set.copyOf(materiaux), Set.copyOf(noms));
     }
 
     /** Un fichier du dossier, complété avec les options nouvelles du jar ; null s'il est illisible. */
@@ -194,7 +209,11 @@ public final class SHVouchers extends JavaPlugin {
                 continue;
             }
             try {
-                YamlConfiguration y = FichierConfig.charger(this, nom);
+                // Lu tel quel : un fichier de bon est du contenu, le jar n'y ajoute rien
+                String texte = Files.readString(f.toPath(), StandardCharsets.UTF_8);
+                if (!texte.isEmpty() && texte.charAt(0) == '\uFEFF') texte = texte.substring(1);
+                YamlConfiguration y = new YamlConfiguration();
+                y.loadFromString(texte);
                 bons.put(cle, LecteurBon.lire(id, y, cleBon, getLogger(), nom));
             } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
                 Bon ancien = avant == null ? null : avant.bons().get(cle);
@@ -206,29 +225,32 @@ public final class SHVouchers extends JavaPlugin {
     }
 
     /**
-     * Matières de tous les bons déjà chargés un jour (donnees.yml) : un bon dont la matière a changé est encore reconnu
-     * et remplacé par le bon actuel. Ajoute les matières de maintenant au fichier.
+     * Matières et noms (sans couleurs) de tous les bons déjà chargés un jour, gardés dans donnees.yml : un bon donné avant
+     * un changement de matière ou de nom est encore reconnu et remplacé par le bon actuel. Ajoute ceux de maintenant.
      */
-    private Set<Material> materiauxConnus(Set<Material> actuels) {
+    private void connus(Set<Material> materiaux, Set<String> noms) {
         File f = new File(getDataFolder(), "donnees.yml");
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
-        Set<Material> connus = EnumSet.noneOf(Material.class);
+        int avant = materiaux.size() + noms.size();
+        Set<Material> lus = EnumSet.noneOf(Material.class);
         for (String nom : y.getStringList("materiaux")) {
             Material m = Material.matchMaterial(nom);
-            if (m != null) connus.add(m);
+            if (m != null) lus.add(m);
         }
-        if (!connus.containsAll(actuels)) {
-            connus.addAll(actuels);
-            y.options().setHeader(List.of("Tenu par le plugin, ne pas modifier : matières de tous les bons déjà chargés,",
-                    "pour que les bons donnés avant un changement de matière deviennent eux aussi le bon actuel."));
-            y.set("materiaux", connus.stream().map(m -> m.getKey().toString()).sorted().toList());
-            try {
-                y.save(f);
-            } catch (IOException e) {
-                getLogger().warning("donnees.yml : écriture impossible (" + e.getMessage() + ").");
-            }
+        Set<String> nomsLus = new HashSet<>(y.getStringList("noms"));
+        boolean nouveau = !lus.containsAll(materiaux) || !nomsLus.containsAll(noms);
+        materiaux.addAll(lus);
+        noms.addAll(nomsLus);
+        if (!nouveau && materiaux.size() + noms.size() >= avant) return;
+        y.options().setHeader(List.of("Tenu par le plugin, ne pas modifier : matières et noms de tous les bons déjà chargés,",
+                "pour que les bons donnés avant un changement de matière ou de nom deviennent eux aussi le bon actuel."));
+        y.set("materiaux", materiaux.stream().map(m -> m.getKey().toString()).sorted().toList());
+        y.set("noms", noms.stream().sorted().toList());
+        try {
+            y.save(f);
+        } catch (IOException e) {
+            getLogger().warning("donnees.yml : écriture impossible (" + e.getMessage() + ").");
         }
-        return connus;
     }
 
     private void demarrerConversion() {
@@ -278,20 +300,42 @@ public final class SHVouchers extends JavaPlugin {
             return bon == null ? null : new Reconnu(bon, false);
         }
         String ancien = donnees.get(cleAncienne, PersistentDataType.STRING);
-        if (ancien == null && donnees.isEmpty() && reglages.materiaux().contains(objet.getType())
-                && (objet.hasData(DataComponentTypes.CUSTOM_NAME) || objet.hasData(DataComponentTypes.ITEM_NAME))) {
-            ancien = idRacine(objet);
-        }
+        if (ancien == null && donnees.isEmpty() && candidatRacine(objet)) ancien = idRacine(objet);
         if (ancien == null || ancien.isEmpty()) return null;
         Bon bon = bons.get(ancien.toLowerCase(Locale.ROOT));
         return bon == null ? null : new Reconnu(bon, true);
     }
 
-    /** Vrai pour un bon, quelle que soit sa marque (sans lire la plus ancienne, rare et plus chère). */
+    /** Vrai pour un bon, quelle que soit sa marque, même si son fichier n'est pas chargé. */
     boolean estBon(ItemStack objet) {
         if (objet == null || objet.isEmpty()) return false;
         PersistentDataContainerView donnees = objet.getPersistentDataContainer();
-        return donnees.has(cleBon) || donnees.has(cleAncienne);
+        if (donnees.has(cleBon) || donnees.has(cleAncienne)) return true;
+        return donnees.isEmpty() && candidatRacine(objet) && idRacine(objet) != null;
+    }
+
+    /**
+     * Seul un objet qui peut porter la marque la plus ancienne est lu en entier : matière d'un bon et nom d'un bon. Les
+     * autres objets nommés de ces matières (têtes de décoration…) ne coûtent qu'une comparaison de nom.
+     */
+    private boolean candidatRacine(ItemStack objet) {
+        Reglages r = reglages;
+        if (!r.materiaux().contains(objet.getType())) return false;
+        String nom = nomSimple(objet);
+        return nom != null && r.noms().contains(nom);
+    }
+
+    /**
+     * Nom donné à l'objet réduit à ses lettres et chiffres, en minuscules (« Spawner Mystère  (Commun) » et « Spawner
+     * Mystère (Commun) » se valent) ; null s'il n'en a pas.
+     */
+    private static String nomSimple(ItemStack objet) {
+        Component nom = objet.getData(DataComponentTypes.CUSTOM_NAME);
+        if (nom == null) return null;
+        String texte = TEXTE.serialize(nom);
+        StringBuilder b = new StringBuilder(texte.length());
+        texte.codePoints().filter(Character::isLetterOrDigit).map(Character::toLowerCase).forEach(b::appendCodePoint);
+        return b.isEmpty() ? null : b.toString();
     }
 
     /** Identifiant rangé à la racine des données de l'objet (marque la plus ancienne), null s'il n'y en a pas. */
@@ -337,14 +381,20 @@ public final class SHVouchers extends JavaPlugin {
         }
         if (bon.confirmation()) {
             long maintenant = System.currentTimeMillis();
-            Attente attente = attentes.get(joueur.getUniqueId());
-            if (attente == null || !attente.bon().equals(bon.id()) || maintenant > attente.fin()) {
-                attentes.put(joueur.getUniqueId(), new Attente(bon.id(), maintenant + r.delaiConfirmationMs()));
-                envoyer(joueur, r.messages().getString("confirmation", ""), "{titre}", bon.titre(),
+            UUID uuid = joueur.getUniqueId();
+            Attente attente = attentes.get(uuid);
+            boolean enCours = attente != null && attente.bon().equals(bon.id()) && maintenant <= attente.fin();
+            if (enCours && maintenant - attente.dernier() < MAINTENU_MS) {
+                attentes.put(uuid, new Attente(attente.bon(), attente.fin(), maintenant));
+                return;
+            }
+            if (!enCours) {
+                attentes.put(uuid, new Attente(bon.id(), maintenant + r.delaiConfirmationMs(), maintenant));
+                envoyer(joueur, r.messages().getString("confirmation", ""), "{titre}", bon.titre(), "{bon}", bon.id(),
                         "{secondes}", String.valueOf(r.delaiConfirmationMs() / 1000));
                 return;
             }
-            attentes.remove(joueur.getUniqueId());
+            attentes.remove(uuid);
         }
 
         PlayerInventory inventaire = joueur.getInventory();
@@ -359,7 +409,7 @@ public final class SHVouchers extends JavaPlugin {
         String nom = joueur.getName();
         String montant = bon.tirage() == null ? "" : String.valueOf(bon.tirage().tirer());
         if (bon.messagePret() != null) joueur.sendMessage(bon.messagePret());
-        else envoyer(joueur, bon.message(), "{joueur}", nom, "{titre}", bon.titre(), "{montant}", montant);
+        else envoyer(joueur, bon.message(), "{joueur}", nom, "{titre}", bon.titre(), "{bon}", bon.id(), "{montant}", montant);
         if (bon.son() != null) joueur.playSound(joueur, bon.son().son(), SoundCategory.PLAYERS, bon.son().volume(), bon.son().hauteur());
         if (bon.feu() != null) feuArtifice(joueur.getLocation(), bon.feu());
 
@@ -395,7 +445,7 @@ public final class SHVouchers extends JavaPlugin {
     }
 
     private void refuser(Player joueur, Reglages r, String texte, Bon bon) {
-        envoyer(joueur, texte, "{titre}", bon.titre(), "{joueur}", joueur.getName());
+        envoyer(joueur, texte, "{titre}", bon.titre(), "{bon}", bon.id(), "{joueur}", joueur.getName());
         jouer(joueur, r.sonRefus());
     }
 
@@ -416,6 +466,14 @@ public final class SHVouchers extends JavaPlugin {
 
     void oublier(UUID joueur) {
         attentes.remove(joueur);
+        dernierTick.remove(joueur);
+    }
+
+    /** Faux si ce joueur a déjà eu un bon traité pendant ce tick (deuxième paquet du même clic, ou l'autre main). */
+    boolean premierDuTick(Player joueur) {
+        int tick = getServer().getCurrentTick();
+        Integer avant = dernierTick.put(joueur.getUniqueId(), tick);
+        return avant == null || avant != tick;
     }
 
     /** Utilisations depuis le démarrage et coût moyen de la part du plugin (sans les commandes lancées), en µs. */

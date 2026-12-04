@@ -42,11 +42,17 @@ final class Ecouteur implements Listener {
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
         EquipmentSlot main = event.getHand();
         if (main == null) return;
-        SHVouchers.Reconnu reconnu = plugin.reconnaitre(event.getItem());
-        if (reconnu == null) return;
+        ItemStack objet = event.getItem();
+        SHVouchers.Reconnu reconnu = plugin.reconnaitre(objet);
+        if (reconnu == null) {
+            // Bon dont le fichier n'est pas chargé : il ne sert à rien, mais ne redevient pas l'objet du jeu
+            if (plugin.estBon(objet)) event.setCancelled(true);
+            return;
+        }
         // Jamais posé ni utilisé comme l'objet du jeu (coffre de l'End, cloche, teinture…), même refusé
         event.setCancelled(true);
         Player joueur = event.getPlayer();
+        if (!plugin.premierDuTick(joueur)) return;
         if (reconnu.ancien()) plugin.remplacerEnMain(joueur, main, reconnu.bon());
         plugin.utiliser(joueur, main, reconnu.bon());
     }
