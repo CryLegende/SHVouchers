@@ -1,0 +1,20 @@
+# Bon d'exemple : un effet de jeu, confirmé par un deuxième clic.
+titre: "Potion de vitesse"
+objet:
+  materiau: sugar
+  nom: "<yellow>Élixir de vitesse"
+  description:
+    - "<gray>Vitesse <yellow>II <gray>pendant <yellow>5 minutes<gray>."
+    - ""
+    - "<dark_gray><italic>(( <yellow><italic>Clic droit <gray><italic>pour l'utiliser <dark_gray><italic>))"
+  brillance: true
+conditions:
+  confirmation: true
+message: "<gray><bold>« <green>SH <dark_gray>»</bold> <green>Élixir de vitesse <dark_gray>• <gray>élixir <green>bu <gray>!<newline><dark_gray> • <aqua>+5 min de Vitesse II"
+commandes:
+  - "minecraft:effect give {joueur} minecraft:speed 300 1"
+effet:
+  son:
+    nom: entity.generic.drink
+    volume: 0.6
+    hauteur: 1.0

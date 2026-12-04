@@ -1,0 +1,46 @@
+# Messages de SHVouchers, en MiniMessage (<green>, <gray>, <bold>…). Un message vide n'est pas envoyé.
+# Valeurs : {joueur}, {titre} (nom simple du bon), {bon} (identifiant), {quantite}, {secondes}, {commande},
+# {sous-commandes}, {nombre}, {materiau}, {fichier}, {probleme}, {utilisations}, {micro}, {min}, {max}, {pas}.
+
+# Utilisation d'un bon
+confirmation: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <gray>Faites encore un <yellow>clic droit <gray>dans les {secondes} secondes pour utiliser <yellow>{titre}<gray>."
+refus:
+  survie: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Un bon s'utilise seulement en <red>mode survie<gray>."
+  main-secondaire: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Prenez ce bon dans la <red>main principale <gray>pour l'utiliser."
+  permission: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Vous ne pouvez pas utiliser <red>{titre}<gray>."
+
+# Commandes
+usage: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <gray>Usage : <yellow>/{commande} <{sous-commandes}>"
+usage-give: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <gray>Usage : <yellow>/{commande} give <bon> [quantité] [joueur]"
+usage-info: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <gray>Usage : <yellow>/{commande} info <bon>"
+commande-inconnue: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Commande inconnue."
+joueur-seulement: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Commande réservée aux joueurs."
+bon-inconnu: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Le bon <red>{bon} <gray>n'existe pas <dark_gray>(/shvouchers list)<gray>."
+quantite-invalide: "<gray><bold>« <red>SH <dark_gray>»</bold> <red>{quantite} <gray>n'est pas une quantité valable."
+joueur-absent: "<gray><bold>« <red>SH <dark_gray>»</bold> <red>{joueur} <gray>n'est pas en ligne."
+donne: "<gray><bold>« <green>SH <dark_gray>»</bold> <green>{quantite} × {titre} <gray>donné à <green>{joueur}<gray>."
+liste:
+  titre: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <yellow>{nombre} bon(s) <gray>chargé(s) :"
+  ligne: "<dark_gray> • <click:suggest_command:'/shvouchers give {bon} 1 '><hover:show_text:'<gray>Donner ce bon'><yellow>{bon}</hover></click> <dark_gray>- <gray>{titre} <dark_gray>({materiau})"
+  statistiques: "<dark_gray> {utilisations} utilisation(s) depuis le démarrage, {micro} µs par utilisation (sans les commandes lancées)."
+info:
+  titre: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <yellow>{titre} <dark_gray>({bon})"
+  objet: "<dark_gray> • <gray>Objet : <yellow>{materiau} <dark_gray>- {fichier}"
+  conditions: "<dark_gray> • <gray>Survie seulement : <yellow>{survie} <dark_gray>- <gray>main secondaire : <yellow>{secondaire} <dark_gray>- <gray>confirmation : <yellow>{confirmation} <dark_gray>- <gray>permissions : <yellow>{permissions}"
+  tirage: "<dark_gray> • <gray>Tirage : <yellow>{min} <gray>à <yellow>{max}<gray>, de <yellow>{pas} <gray>en <yellow>{pas}"
+  commande: "<dark_gray> • <gray>/{commande}"
+  oui: "oui"
+  non: "non"
+recharge:
+  fait: "<gray><bold>« <green>SH <dark_gray>»</bold> <gray>SHVouchers rechargé : <green>{nombre} bon(s)<gray>."
+  probleme: "<gray><bold>« <red>SH <dark_gray>»</bold> <red>{probleme}"
+
+# Menu des bons (/shvouchers menu)
+menu:
+  titre: "Bons <dark_gray>({page}/{pages})"
+  aide:
+    - ""
+    - "<dark_gray>Clic gauche : <gray>un bon"
+    - "<dark_gray>Clic droit : <gray>une pile"
+  page-precedente: "<yellow>Page précédente"
+  page-suivante: "<yellow>Page suivante"

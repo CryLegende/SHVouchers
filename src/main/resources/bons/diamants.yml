@@ -1,0 +1,22 @@
+# Bon d'exemple : un sac de diamants dont le contenu est tiré au hasard.
+titre: "Sac de diamants"
+objet:
+  materiau: bundle
+  nom: "<aqua>Sac de diamants"
+  description:
+    - "<gray>Contient entre <aqua>4 <gray>et <aqua>12 diamants<gray>."
+    - ""
+    - "<dark_gray><italic>(( <aqua><italic>Clic droit <gray><italic>pour l'ouvrir <dark_gray><italic>))"
+  brillance: true
+message: "<gray><bold>« <green>SH <dark_gray>»</bold> <green>Sac de diamants <dark_gray>• <gray>sac <green>ouvert <gray>!"
+tirage:
+  min: 4
+  max: 12
+  pas: 1
+commandes:
+  - "minecraft:give {joueur} diamond {montant}"
+effet:
+  son:
+    nom: entity.player.levelup
+    volume: 0.5
+    hauteur: 1.0

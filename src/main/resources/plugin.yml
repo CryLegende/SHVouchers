@@ -1,0 +1,44 @@
+name: SHVouchers
+version: '${project.version}'
+main: org.Cry_Legende.sHVouchers.SHVouchers
+api-version: '1.21'
+description: "Bons qu'un joueur utilise d'un clic droit pour recevoir une récompense, chacun réglé dans son propre fichier."
+author: Cry_Legende
+
+commands:
+  shvouchers:
+    description: Administration des bons (give, list, info, menu, reload).
+    usage: /shvouchers <give|list|info|menu|reload>
+    aliases:
+      - voucher
+      - vouchers
+    permission: shvouchers.admin.give;shvouchers.admin.list;shvouchers.admin.info;shvouchers.admin.menu;shvouchers.admin.reload
+
+permissions:
+  shvouchers.admin:
+    description: Toute l'administration de SHVouchers.
+    default: op
+    children:
+      shvouchers.admin.give: true
+      shvouchers.admin.list: true
+      shvouchers.admin.info: true
+      shvouchers.admin.menu: true
+      shvouchers.admin.reload: true
+  shvouchers.admin.give:
+    description: Donner des bons (/shvouchers give).
+    default: op
+  shvouchers.admin.list:
+    description: Lister les bons chargés (/shvouchers list).
+    default: op
+  shvouchers.admin.info:
+    description: Voir le détail d'un bon (/shvouchers info).
+    default: op
+  shvouchers.admin.menu:
+    description: Prendre des bons dans le menu (/shvouchers menu).
+    default: op
+  shvouchers.admin.reload:
+    description: Recharger config.yml, messages.yml et les bons (/shvouchers reload).
+    default: op
+  shvouchers.bypass:
+    description: Utiliser un bon malgré ses conditions de permission (refus-si-permission, permission-requise).
+    default: op

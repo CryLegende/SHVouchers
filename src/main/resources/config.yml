@@ -1,0 +1,128 @@
+# ======================================================================== #
+# SHVouchers
+#
+# Bons : objets qu'un joueur utilise d'un clic droit pour recevoir une récompense. Chaque bon est un fichier du
+# dossier bons/ ; son identifiant est le nom du fichier sans .yml (bons/vip.yml = bon « vip »). Un bon déjà donné
+# suit son fichier : nom, description, brillance ou matière changés, les bons en jeu deviennent le bon actuel à la
+# prochaine occasion (connexion, coffre ouvert, inventaire fermé, et toutes les 30 secondes).
+#
+# Commandes (racine /shvouchers, alias /voucher et /vouchers) :
+#   /shvouchers give <bon> [quantité] [joueur]   Donne des bons, à soi-même sans joueur. Depuis la console :
+#                                                /voucher give <bon> <quantité> <joueur>.
+#   /shvouchers list                             Liste les bons chargés et leur utilisation depuis le démarrage.
+#   /shvouchers info <bon>                       Détail d'un bon : matière, conditions, tirage, commandes.
+#   /shvouchers menu                             Menu des bons : clic gauche pour un bon, clic droit pour une pile.
+#   /shvouchers reload                           Relit config.yml, messages.yml et bons/. Un fichier illisible garde
+#                                                sa version précédente et le message donne le fichier et l'erreur.
+#                                                Aucune option ne demande de redémarrage.
+#
+# Permissions (op par défaut) :
+#   shvouchers.admin           Toutes les sous-commandes ci-dessous.
+#   shvouchers.admin.give      /shvouchers give
+#   shvouchers.admin.list      /shvouchers list
+#   shvouchers.admin.info      /shvouchers info
+#   shvouchers.admin.menu      /shvouchers menu
+#   shvouchers.admin.reload    /shvouchers reload
+#   shvouchers.bypass          Utiliser un bon malgré refus-si-permission et permission-requise.
+# Utiliser un bon ne demande aucune permission.
+#
+# Fichier d'un bon (bons/<id>.yml) :
+#   titre: "Grade VIP"            Nom simple : listes du staff, journal, messages. Absent : le nom de l'objet sans
+#                                 ses couleurs.
+#   objet:
+#     materiau: gray_dye          Identifiant de l'objet du jeu.
+#     nom: "<white>Grade VIP"     Nom affiché (MiniMessage, sans italique sauf <italic>).
+#     description:                Lignes sous le nom (MiniMessage).
+#       - "<gray>..."
+#     brillance: true             true : brille, false : ne brille jamais. Absent : comme l'objet du jeu.
+#     modele: "skyhand:bon_vip"   Modèle d'objet d'un pack de ressources (facultatif).
+#     info-bulle-masquee: false   true : aucune info-bulle au survol.
+#     composants-masques:         Lignes du jeu cachées dans l'info-bulle (minecraft:trim, minecraft:enchantments…).
+#       - minecraft:trim
+#     garniture:                  Garniture d'armure (facultatif) : matière et motif du jeu.
+#       materiau: quartz
+#       motif: sentry
+#     tete: "67dafd0a…"           Matière player_head seulement : empreinte de la texture (textures.minecraft.net),
+#                                 adresse complète de la texture, ou valeur « textures » déjà encodée.
+#   conditions:                   Toutes facultatives.
+#     survie-seulement: true      Absent : conditions.survie-seulement ci-dessous.
+#     main-secondaire: false      Absent : conditions.main-secondaire ci-dessous.
+#     confirmation: true          Deux clics droits pour l'utiliser (délai : conditions.delai-confirmation).
+#     permission-requise: ""      Refusé sans cette permission.
+#     refus-si-permission:        Refusé si le joueur a une de ces permissions (déjà le grade, par exemple).
+#       - vault.vip
+#     message-refus: "..."        Message d'un refus de permission. Vide : refus.permission de messages.yml.
+#   message: "..."                Envoyé au joueur quand il utilise le bon, avant les gains des commandes (MiniMessage).
+#   tirage:                       Montant tiré au hasard : min, max et pas (min, min + pas, min + 2 × pas… jusqu'à max).
+#     min: 45000
+#     max: 59000
+#     pas: 1000
+#   commandes:                    Lancées par la console au tick suivant, dans l'ordre.
+#     - "exp give {joueur} {montant}"
+#   effet:
+#     son:                        Joué au joueur seul.
+#       nom: entity.player.levelup
+#       volume: 0.5
+#       hauteur: 1.0
+#     feu-artifice:               Petite explosion sans dégâts à la place du joueur.
+#       forme: ball_large         ball, ball_large, star, burst, creeper.
+#       couleurs:                 aqua, black, blue, fuchsia, gray, green, lime, maroon, navy, olive, orange, purple,
+#         - orange                red, silver, teal, white, yellow, ou #RRGGBB.
+#         - yellow
+# Dans message, commandes et message-refus : {joueur}, {titre}, {bon} (identifiant), {montant} (tirage).
+# ======================================================================== #
+
+# Conditions de tous les bons ; un bon peut changer survie-seulement et main-secondaire dans ses conditions.
+conditions:
+  # Refusé en mode créatif.
+  survie-seulement: true
+  # Utilisable depuis la main secondaire.
+  main-secondaire: false
+  # Secondes laissées pour le deuxième clic d'un bon à confirmation.
+  delai-confirmation: 10
+
+# Commande lancée par la console après chaque bon utilisé, pour en garder une trace. Vide : aucune.
+# {joueur}, {titre}, {bon}, {montant}.
+journal: ""
+
+# Usages où un bon ne sert pas d'ingrédient : la case du résultat reste vide (ou l'objet n'entre pas).
+#   fabrication       établi, inventaire, fabricant automatique
+#   enclume           enclume
+#   forge             table de forgeron
+#   meule             meule
+#   metier-a-tisser   métier à tisser
+#   cartographie      table de cartographie
+#   tailleur          tailleur de pierre
+#   alambic           alambic (à la main ou par un entonnoir)
+interdit-dans:
+  - fabrication
+  - enclume
+  - forge
+  - meule
+  - metier-a-tisser
+  - cartographie
+  - tailleur
+  - alambic
+
+# Sons joués au joueur seul : nom (identifiant du jeu, vide : aucun son), volume, hauteur.
+sons:
+  # Bon refusé : mode créatif, main secondaire, permission.
+  refus:
+    nom: entity.villager.no
+    volume: 0.6
+    hauteur: 1.0
+  # Bon pris dans le menu.
+  menu-don:
+    nom: entity.experience_orb.pickup
+    volume: 0.35
+    hauteur: 1.2
+  # Page suivante ou précédente du menu.
+  menu-page:
+    nom: item.book.page_turn
+    volume: 0.8
+    hauteur: 1.0
+
+# Objets des flèches du menu quand il a plusieurs pages.
+menu:
+  page-precedente: arrow
+  page-suivante: arrow

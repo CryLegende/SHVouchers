@@ -1,0 +1,24 @@
+# Bon d'exemple : une tête peinte, refusée à qui a déjà la permission, avec un feu d'artifice.
+titre: "Coffre surprise"
+objet:
+  materiau: player_head
+  nom: "<gold>Coffre surprise"
+  description:
+    - "<gray>Un petit coffre qui contient"
+    - "<gold>une surprise<gray>."
+    - ""
+    - "<dark_gray><italic>(( <gold><italic>Clic droit <gray><italic>pour l'ouvrir <dark_gray><italic>))"
+  tete: "67dafd0a03ba770fb67d6da7feb5ace8560f317b011de2c9c3e0361b72d7beaa"
+conditions:
+  refus-si-permission:
+    - exemple.surprise.recue
+  message-refus: "<gray><bold>« <red>SH <dark_gray>»</bold> <gray>Vous avez déjà ouvert <red>{titre}<gray>."
+message: "<gray><bold>« <green>SH <dark_gray>»</bold> <green>Coffre surprise <dark_gray>• <gray>coffre <green>ouvert <gray>!"
+commandes:
+  - "minecraft:give {joueur} golden_apple 3"
+effet:
+  feu-artifice:
+    forme: ball_large
+    couleurs:
+      - orange
+      - yellow

@@ -1,0 +1,458 @@
+package org.Cry_Legende.sHVouchers;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.persistence.PersistentDataContainerView;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.FireworkEffect;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.SoundCategory;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Firework;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.permissions.Permission;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+
+public final class SHVouchers extends JavaPlugin {
+
+    static final String BYPASS = "shvouchers.bypass";
+    private static final MiniMessage MM = MiniMessage.miniMessage();
+
+    private NamespacedKey cleBon;
+    private NamespacedKey cleAncienne;
+    private NamespacedKey cleFeu;
+    private volatile Reglages reglages;
+    private ConversionObjets conversion;
+    private Set<Material> materiauxConversion = Set.of();
+
+    // Joueurs qui ont cliqué une première fois un bon à confirmation : quel bon, jusqu'à quand
+    private final Map<UUID, Attente> attentes = new ConcurrentHashMap<>();
+    private final AtomicLong utilisations = new AtomicLong();
+    private final AtomicLong nanosUtilisations = new AtomicLong();
+
+    private record Attente(String bon, long fin) {
+    }
+
+    /** Un bon reconnu dans un objet ; ancien : l'objet a une marque d'avant et doit devenir le bon actuel. */
+    record Reconnu(Bon bon, boolean ancien) {
+    }
+
+    @Override
+    public void onEnable() {
+        // Un premier chargement à chaud n'enregistre pas toujours les permissions du plugin.yml
+        PluginManager pm = getServer().getPluginManager();
+        for (Permission permission : getPluginMeta().getPermissions()) {
+            if (pm.getPermission(permission.getName()) == null) pm.addPermission(permission);
+        }
+        cleBon = new NamespacedKey(this, "bon");
+        cleAncienne = Objects.requireNonNull(NamespacedKey.fromString("crazyvouchers:crazyvouchers_voucher_item"));
+        cleFeu = new NamespacedKey(this, "feu");
+
+        List<String> problemes = new ArrayList<>();
+        Reglages lus = lire(null, problemes);
+        problemes.forEach(p -> getLogger().severe(p));
+        reglages = lus;
+        demarrerConversion();
+        getLogger().info(lus.bons().size() + " bon(s) chargé(s).");
+
+        pm.registerEvents(new Ecouteur(this), this);
+        pm.registerEvents(new Menu.Ecouteur(this), this);
+        Commande commande = new Commande(this);
+        PluginCommand c = Objects.requireNonNull(getCommand("shvouchers"));
+        c.setExecutor(commande);
+        c.setTabCompleter(commande);
+    }
+
+    @Override
+    public void onDisable() {
+        if (conversion != null) conversion.arreter();
+        conversion = null;
+        Menu.fermerTout(this);
+        attentes.clear();
+    }
+
+    // ------------------------------------------------------------------ chargement
+
+    /**
+     * Relit config.yml, messages.yml et bons/. Un fichier illisible garde sa version précédente.
+     *
+     * @return les problèmes rencontrés, vide si tout est rechargé
+     */
+    List<String> recharger() {
+        List<String> problemes = new ArrayList<>();
+        reglages = lire(reglages, problemes);
+        demarrerConversion();
+        attentes.clear();
+        return problemes;
+    }
+
+    private Reglages lire(Reglages avant, List<String> problemes) {
+        YamlConfiguration config = fichier("config.yml", problemes);
+        YamlConfiguration messages = fichier("messages.yml", problemes);
+        if (config == null) config = avant != null ? null : jar("config.yml");
+        if (messages == null) messages = avant != null ? avant.messages() : jar("messages.yml");
+
+        Map<String, Bon> bons = lireBons(avant, problemes);
+        Set<Material> materiaux = EnumSet.noneOf(Material.class);
+        bons.values().forEach(b -> materiaux.add(b.modele().getType()));
+        materiaux.addAll(materiauxConnus(materiaux));
+
+        if (config == null) {
+            // config.yml illisible au rechargement : ses anciennes valeurs restent, les bons et les textes changent
+            return new Reglages(avant.survieSeulement(), avant.mainSecondaire(), avant.delaiConfirmationMs(), avant.journal(),
+                    avant.sonRefus(), avant.sonMenuDon(), avant.sonMenuPage(), avant.interdits(), avant.menuPagePrecedente(),
+                    avant.menuPageSuivante(), messages, bons, Set.copyOf(materiaux));
+        }
+        Set<String> interdits = new LinkedHashSet<>();
+        config.getStringList("interdit-dans").forEach(s -> interdits.add(s.strip().toLowerCase(Locale.ROOT)));
+        Material precedente = NomsJeu.materiau(config.getString("menu.page-precedente"), getLogger(), "config.yml menu.page-precedente");
+        Material suivante = NomsJeu.materiau(config.getString("menu.page-suivante"), getLogger(), "config.yml menu.page-suivante");
+        return new Reglages(
+                config.getBoolean("conditions.survie-seulement"),
+                config.getBoolean("conditions.main-secondaire"),
+                1000L * Math.max(1, config.getInt("conditions.delai-confirmation")),
+                config.getString("journal", ""),
+                LecteurBon.son(config.getConfigurationSection("sons.refus"), getLogger(), "config.yml sons.refus"),
+                LecteurBon.son(config.getConfigurationSection("sons.menu-don"), getLogger(), "config.yml sons.menu-don"),
+                LecteurBon.son(config.getConfigurationSection("sons.menu-page"), getLogger(), "config.yml sons.menu-page"),
+                Set.copyOf(interdits),
+                precedente == null ? Material.ARROW : precedente,
+                suivante == null ? Material.ARROW : suivante,
+                messages, bons, Set.copyOf(materiaux));
+    }
+
+    /** Un fichier du dossier, complété avec les options nouvelles du jar ; null s'il est illisible. */
+    private YamlConfiguration fichier(String nom, List<String> problemes) {
+        try {
+            return FichierConfig.charger(this, nom);
+        } catch (IOException | InvalidConfigurationException e) {
+            problemes.add(nom + " illisible, version précédente gardée : " + detail(e));
+            return null;
+        }
+    }
+
+    private YamlConfiguration jar(String nom) {
+        YamlConfiguration y = new YamlConfiguration();
+        try (InputStream in = getResource(nom)) {
+            if (in != null) y.loadFromString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().log(Level.SEVERE, nom + " du jar illisible", e);
+        }
+        return y;
+    }
+
+    /** Les bons de bons/, triés par nom de fichier. Au tout premier démarrage, le dossier reçoit les bons d'exemple. */
+    private Map<String, Bon> lireBons(Reglages avant, List<String> problemes) {
+        File dossier = new File(getDataFolder(), "bons");
+        if (!dossier.isDirectory()) {
+            for (String exemple : List.of("bons/diamants.yml", "bons/vitesse.yml", "bons/coffre-surprise.yml")) {
+                if (getResource(exemple) != null) saveResource(exemple, false);
+            }
+        }
+        File[] fichiers = dossier.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".yml"));
+        if (fichiers == null) fichiers = new File[0];
+        Arrays.sort(fichiers);
+        Map<String, Bon> bons = new LinkedHashMap<>();
+        for (File f : fichiers) {
+            String id = f.getName().substring(0, f.getName().length() - 4);
+            String cle = id.toLowerCase(Locale.ROOT);
+            String nom = "bons/" + f.getName();
+            if (bons.containsKey(cle)) {
+                problemes.add(nom + " : un autre fichier porte déjà ce nom (majuscules mises à part), ignoré.");
+                continue;
+            }
+            try {
+                YamlConfiguration y = FichierConfig.charger(this, nom);
+                bons.put(cle, LecteurBon.lire(id, y, cleBon, getLogger(), nom));
+            } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
+                Bon ancien = avant == null ? null : avant.bons().get(cle);
+                problemes.add(nom + " illisible (" + detail(e) + ")" + (ancien != null ? ", version précédente gardée." : ", bon pas chargé."));
+                if (ancien != null) bons.put(cle, ancien);
+            }
+        }
+        return Collections.unmodifiableMap(bons);
+    }
+
+    /**
+     * Matières de tous les bons déjà chargés un jour (donnees.yml) : un bon dont la matière a changé est encore reconnu
+     * et remplacé par le bon actuel. Ajoute les matières de maintenant au fichier.
+     */
+    private Set<Material> materiauxConnus(Set<Material> actuels) {
+        File f = new File(getDataFolder(), "donnees.yml");
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+        Set<Material> connus = EnumSet.noneOf(Material.class);
+        for (String nom : y.getStringList("materiaux")) {
+            Material m = Material.matchMaterial(nom);
+            if (m != null) connus.add(m);
+        }
+        if (!connus.containsAll(actuels)) {
+            connus.addAll(actuels);
+            y.options().setHeader(List.of("Tenu par le plugin, ne pas modifier : matières de tous les bons déjà chargés,",
+                    "pour que les bons donnés avant un changement de matière deviennent eux aussi le bon actuel."));
+            y.set("materiaux", connus.stream().map(m -> m.getKey().toString()).sorted().toList());
+            try {
+                y.save(f);
+            } catch (IOException e) {
+                getLogger().warning("donnees.yml : écriture impossible (" + e.getMessage() + ").");
+            }
+        }
+        return connus;
+    }
+
+    private void demarrerConversion() {
+        Set<Material> voulus = reglages.materiaux();
+        if (conversion != null && voulus.equals(materiauxConversion)) return;
+        if (conversion != null) conversion.arreter();
+        conversion = null;
+        materiauxConversion = voulus;
+        if (voulus.isEmpty()) return;
+        // Bons d'un format plus ancien, ou dont le fichier a changé depuis : remplacés par le bon actuel
+        conversion = new ConversionObjets(this, voulus, (objet, porteur) -> {
+            Reconnu r = reconnaitre(objet);
+            return r == null ? null : r.bon().modele().clone();
+        });
+    }
+
+    static String detail(Exception e) {
+        String m = e.getMessage();
+        return m == null || m.isBlank() ? e.getClass().getSimpleName() : m.replace('\n', ' ').strip();
+    }
+
+    // ------------------------------------------------------------------ reconnaissance
+
+    Reglages reglages() {
+        return reglages;
+    }
+
+    NamespacedKey cleBon() {
+        return cleBon;
+    }
+
+    NamespacedKey cleFeu() {
+        return cleFeu;
+    }
+
+    /**
+     * Le bon d'un objet, sous sa marque actuelle ou une marque d'avant ; null pour tout autre objet. La sortie est
+     * immédiate pour un objet sans marque (aucune copie des données de l'objet).
+     */
+    Reconnu reconnaitre(ItemStack objet) {
+        if (objet == null || objet.isEmpty()) return null;
+        Map<String, Bon> bons = reglages.bons();
+        PersistentDataContainerView donnees = objet.getPersistentDataContainer();
+        String id = donnees.get(cleBon, PersistentDataType.STRING);
+        if (id != null) {
+            Bon bon = bons.get(id.toLowerCase(Locale.ROOT));
+            return bon == null ? null : new Reconnu(bon, false);
+        }
+        String ancien = donnees.get(cleAncienne, PersistentDataType.STRING);
+        if (ancien == null && donnees.isEmpty() && reglages.materiaux().contains(objet.getType())
+                && (objet.hasData(DataComponentTypes.CUSTOM_NAME) || objet.hasData(DataComponentTypes.ITEM_NAME))) {
+            ancien = idRacine(objet);
+        }
+        if (ancien == null || ancien.isEmpty()) return null;
+        Bon bon = bons.get(ancien.toLowerCase(Locale.ROOT));
+        return bon == null ? null : new Reconnu(bon, true);
+    }
+
+    /** Vrai pour un bon, quelle que soit sa marque (sans lire la plus ancienne, rare et plus chère). */
+    boolean estBon(ItemStack objet) {
+        if (objet == null || objet.isEmpty()) return false;
+        PersistentDataContainerView donnees = objet.getPersistentDataContainer();
+        return donnees.has(cleBon) || donnees.has(cleAncienne);
+    }
+
+    /** Identifiant rangé à la racine des données de l'objet (marque la plus ancienne), null s'il n'y en a pas. */
+    private String idRacine(ItemStack objet) {
+        try {
+            return Snbt.cleDesDonnees(objet.getItemMeta().getAsComponentString(), "voucher");
+        } catch (RuntimeException e) {
+            getLogger().log(Level.FINE, "Lecture de la marque d'un objet impossible", e);
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ utilisation
+
+    /**
+     * Le joueur fait un clic droit avec un bon. Appelé sur le fil du joueur ; les commandes partent au tick suivant
+     * sur le fil principal, comme celles tapées dans la console.
+     */
+    void utiliser(Player joueur, EquipmentSlot main, Bon bon) {
+        long debut = System.nanoTime();
+        Reglages r = reglages;
+        boolean secondaire = bon.mainSecondaire() != null ? bon.mainSecondaire() : r.mainSecondaire();
+        if (main == EquipmentSlot.OFF_HAND && !secondaire) {
+            refuser(joueur, r, r.messages().getString("refus.main-secondaire", ""), bon);
+            return;
+        }
+        boolean survie = bon.survieSeulement() != null ? bon.survieSeulement() : r.survieSeulement();
+        if (survie && joueur.getGameMode() == GameMode.CREATIVE) {
+            refuser(joueur, r, r.messages().getString("refus.survie", ""), bon);
+            return;
+        }
+        if (!joueur.hasPermission(BYPASS)) {
+            boolean refuse = !bon.permissionRequise().isEmpty() && !joueur.hasPermission(bon.permissionRequise());
+            for (String permission : bon.refusSiPermission()) {
+                if (refuse) break;
+                refuse = joueur.hasPermission(permission);
+            }
+            if (refuse) {
+                String texte = bon.messageRefus().isEmpty() ? r.messages().getString("refus.permission", "") : bon.messageRefus();
+                refuser(joueur, r, texte, bon);
+                return;
+            }
+        }
+        if (bon.confirmation()) {
+            long maintenant = System.currentTimeMillis();
+            Attente attente = attentes.get(joueur.getUniqueId());
+            if (attente == null || !attente.bon().equals(bon.id()) || maintenant > attente.fin()) {
+                attentes.put(joueur.getUniqueId(), new Attente(bon.id(), maintenant + r.delaiConfirmationMs()));
+                envoyer(joueur, r.messages().getString("confirmation", ""), "{titre}", bon.titre(),
+                        "{secondes}", String.valueOf(r.delaiConfirmationMs() / 1000));
+                return;
+            }
+            attentes.remove(joueur.getUniqueId());
+        }
+
+        PlayerInventory inventaire = joueur.getInventory();
+        ItemStack enMain = inventaire.getItem(main);
+        if (enMain.getAmount() > 1) {
+            enMain.setAmount(enMain.getAmount() - 1);
+            inventaire.setItem(main, enMain);
+        } else {
+            inventaire.setItem(main, null);
+        }
+
+        String nom = joueur.getName();
+        String montant = bon.tirage() == null ? "" : String.valueOf(bon.tirage().tirer());
+        if (bon.messagePret() != null) joueur.sendMessage(bon.messagePret());
+        else envoyer(joueur, bon.message(), "{joueur}", nom, "{titre}", bon.titre(), "{montant}", montant);
+        if (bon.son() != null) joueur.playSound(joueur, bon.son().son(), SoundCategory.PLAYERS, bon.son().volume(), bon.son().hauteur());
+        if (bon.feu() != null) feuArtifice(joueur.getLocation(), bon.feu());
+
+        List<String> commandes = new ArrayList<>(bon.commandes().size() + 1);
+        for (String commande : bon.commandes()) {
+            commandes.add(remplacer(commande, "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
+        }
+        if (!r.journal().isBlank()) {
+            commandes.add(remplacer(r.journal(), "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
+        }
+        getServer().getScheduler().runTask(this, () -> commandes.forEach(this::lancer));
+
+        utilisations.incrementAndGet();
+        nanosUtilisations.addAndGet(System.nanoTime() - debut);
+    }
+
+    /** Remplace dans la main du joueur un bon d'une marque d'avant par le bon actuel, même quantité. */
+    void remplacerEnMain(Player joueur, EquipmentSlot main, Bon bon) {
+        ItemStack enMain = joueur.getInventory().getItem(main);
+        joueur.getInventory().setItem(main, bon.objet(enMain.getAmount()));
+    }
+
+    private void lancer(String commande) {
+        String c = commande.startsWith("/") ? commande.substring(1) : commande;
+        if (c.isBlank()) return;
+        try {
+            if (!getServer().dispatchCommand(getServer().getConsoleSender(), c)) {
+                getLogger().warning("Commande d'un bon inconnue : " + c);
+            }
+        } catch (RuntimeException e) {
+            getLogger().log(Level.WARNING, "Commande d'un bon en erreur : " + c, e);
+        }
+    }
+
+    private void refuser(Player joueur, Reglages r, String texte, Bon bon) {
+        envoyer(joueur, texte, "{titre}", bon.titre(), "{joueur}", joueur.getName());
+        jouer(joueur, r.sonRefus());
+    }
+
+    void jouer(Player joueur, Bon.Son son) {
+        if (son != null) joueur.playSound(joueur, son.son(), SoundCategory.PLAYERS, son.volume(), son.hauteur());
+    }
+
+    private void feuArtifice(Location lieu, Bon.FeuArtifice feu) {
+        Firework fusee = lieu.getWorld().spawn(lieu, Firework.class, f -> {
+            FireworkMeta meta = f.getFireworkMeta();
+            meta.addEffect(FireworkEffect.builder().with(feu.forme()).withColor(feu.couleurs()).build());
+            meta.setPower(0);
+            f.setFireworkMeta(meta);
+            f.getPersistentDataContainer().set(cleFeu, PersistentDataType.BOOLEAN, true);
+        });
+        fusee.getScheduler().runDelayed(this, t -> fusee.detonate(), null, 2L);
+    }
+
+    void oublier(UUID joueur) {
+        attentes.remove(joueur);
+    }
+
+    /** Utilisations depuis le démarrage et coût moyen de la part du plugin (sans les commandes lancées), en µs. */
+    long[] statistiques() {
+        long n = utilisations.get();
+        return new long[] {n, n == 0 ? 0 : nanosUtilisations.get() / n / 1000};
+    }
+
+    // ------------------------------------------------------------------ dons
+
+    /** Donne des bons à un joueur : inventaire d'abord, le reste posé sur lui. À appeler sur le fil du joueur. */
+    void donner(Player joueur, Bon bon, int quantite) {
+        Dons.donner(joueur, bon.objet(quantite));
+    }
+
+    // ------------------------------------------------------------------ textes
+
+    /** Envoie un texte MiniMessage avec ses valeurs ; un texte vide n'est pas envoyé. */
+    void envoyer(CommandSender destinataire, String texte, String... valeurs) {
+        if (texte == null || texte.isEmpty()) return;
+        destinataire.sendMessage(texte(texte, valeurs));
+    }
+
+    /** Texte d'une clé de messages.yml. */
+    void message(CommandSender destinataire, String cle, String... valeurs) {
+        envoyer(destinataire, reglages.messages().getString(cle, ""), valeurs);
+    }
+
+    Component texte(String texte, String... valeurs) {
+        String[] echappees = valeurs.clone();
+        for (int i = 1; i < echappees.length; i += 2) echappees[i] = MM.escapeTags(echappees[i]);
+        return MM.deserialize(remplacer(texte, echappees));
+    }
+
+    static String remplacer(String texte, String... valeurs) {
+        String resultat = texte;
+        for (int i = 0; i + 1 < valeurs.length; i += 2) resultat = resultat.replace(valeurs[i], valeurs[i + 1]);
+        return resultat;
+    }
+}
