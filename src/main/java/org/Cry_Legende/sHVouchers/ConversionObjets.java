@@ -180,7 +180,38 @@ public final class ConversionObjets implements Listener {
         InventoryHolder support = haut.getHolder(false);
         if (haut.getType() == InventoryType.ENDER_CHEST || support instanceof Container || support instanceof DoubleChest) {
             convertir(haut, joueur);
+        } else {
+            convertirStockage(support, haut, joueur);
         }
+    }
+
+    private static final java.util.Map<Class<?>, java.util.Optional<java.lang.reflect.Method>> STOCKAGES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Inventaire de stockage d'un plugin (page de coffre amélioré, etc.) : son porteur a une méthode publique
+     * {@code stockageJoueur(java.util.function.IntSupplier)}. Simple convention de nom, aucun lien entre plugins : le
+     * plugin lance la conversion sous son propre verrou et note la page changée quand le nombre rendu est positif. Les
+     * objets d'un ancien format de tous les plugins y sont ainsi remplacés à l'ouverture, comme dans un coffre posé.
+     */
+    private boolean convertirStockage(InventoryHolder support, Inventory haut, Player joueur) {
+        if (support == null) return false;
+        java.util.Optional<java.lang.reflect.Method> m = STOCKAGES.computeIfAbsent(support.getClass(), c -> {
+            try {
+                java.lang.reflect.Method methode = c.getMethod("stockageJoueur", java.util.function.IntSupplier.class);
+                methode.setAccessible(true);
+                return java.util.Optional.of(methode);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        });
+        if (m.isEmpty()) return false;
+        try {
+            m.get().invoke(support, (java.util.function.IntSupplier) () -> convertir(haut, joueur));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            plugin.getLogger().warning("Conversion d'un inventaire de stockage impossible : " + e);
+        }
+        return true;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
