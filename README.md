@@ -14,19 +14,24 @@
 
 ## Présentation
 
-Un bon est un objet (teinture, cloche, tête peinte…) qu'un joueur utilise d'un clic droit, où qu'il soit : le bon disparaît de sa main et ses commandes partent par la console (grade, argent, expérience, boost, box…). Chaque bon est un fichier de `bons/`, son identifiant est le nom du fichier.
+Un bon est un objet (teinture, cloche, tête peinte…) qu'un joueur utilise d'un clic droit, où qu'il soit (même en zone protégée) : le bon disparaît de sa main et ses commandes partent par la console (grade, argent, expérience, boost, box…). Chaque bon est un fichier de `bons/`, son identifiant est le nom du fichier.
 
 Utilisé sur : **Opale**.
 
 ## Un bon
 
 - **Objet** : matière, nom et description en MiniMessage, brillance, modèle d'un pack de ressources, info-bulle masquée ou lignes du jeu cachées, garniture d'armure, texture de tête.
-- **Conditions** : mode survie seulement, main principale seulement, confirmation en deux clics (délai réglable), permission requise, refus si le joueur a déjà une permission (déjà le grade).
+- **Conditions** : mode survie seulement, main principale seulement, confirmation en deux clics (délai réglable), un seul bon par appui (`un-seul-par-appui`), permission requise, refus si le joueur a déjà une permission (déjà le grade).
 - **Récompense** : un message, un montant tiré au hasard entre deux bornes de pas en pas (`{montant}`), des commandes lancées par la console au tick suivant.
 - **Effet** : un son pour le joueur seul, un feu d'artifice sans dégâts.
 - Une ligne de journal par bon utilisé, réglée une seule fois dans `config.yml` (par exemple vers SHLogs).
 
 Un bon ne sert d'ingrédient nulle part : établi, fabricant automatique, enclume, table de forgeron, meule, métier à tisser, table de cartographie, tailleur de pierre, alambic (liste réglable). Il ne se pose pas et ne s'utilise pas comme l'objet du jeu, ni sur un cadre, un support d'armure ou une créature.
+
+## Le clic droit
+
+- **Clic gardé enfoncé** : le jeu répète le clic toutes les 200 ms, un joueur ouvre donc une pile de bons en restant appuyé. Avec `conditions.un-seul-par-appui: true` dans le fichier du bon (un élixir, par exemple), un seul part : il faut relâcher le clic (350 ms) pour en utiliser un autre.
+- **Blocs à inventaire** : un clic droit sur un coffre, un coffre piégé, un tonneau, un coffre de l'End, une boîte de Shulker, un entonnoir, un four… est pour le bloc, comme avec tout objet en main. Le bon n'est ni utilisé ni posé. Accroupi, le bon est utilisé. Rien ne change sur les autres blocs et en l'air.
 
 ## Un bon suit son fichier
 

@@ -126,6 +126,7 @@ final class LecteurBon {
         Boolean survie = c != null && c.isBoolean("survie-seulement") ? c.getBoolean("survie-seulement") : null;
         Boolean secondaire = c != null && c.isBoolean("main-secondaire") ? c.getBoolean("main-secondaire") : null;
         boolean confirmation = c != null && c.getBoolean("confirmation", false);
+        boolean unSeulParAppui = c != null && c.getBoolean("un-seul-par-appui", false);
         String requise = c == null ? "" : c.getString("permission-requise", "").strip();
         List<String> refus = c == null ? List.of() : c.getStringList("refus-si-permission").stream()
                 .map(String::strip).filter(s -> !s.isEmpty()).toList();
@@ -171,7 +172,7 @@ final class LecteurBon {
         String message = y.getString("message", "");
         // Mis en forme une fois pour toutes quand rien n'y change d'un joueur à l'autre
         Component pret = message.isEmpty() || message.contains("{") ? null : MM.deserialize(message);
-        return new Bon(id, titre, objet, survie, secondaire, confirmation, requise, refus, messageRefus,
+        return new Bon(id, titre, objet, survie, secondaire, confirmation, unSeulParAppui, requise, refus, messageRefus,
                 message, pret, List.copyOf(y.getStringList("commandes")), tirage, son, feu);
     }
 

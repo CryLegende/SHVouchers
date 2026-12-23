@@ -1,9 +1,14 @@
 package org.Cry_Legende.sHVouchers;
 
 import com.destroystokyo.paper.event.inventory.PrepareResultEvent;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Container;
 import org.bukkit.block.Crafter;
+import org.bukkit.block.EnderChest;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -44,17 +49,30 @@ final class Ecouteur implements Listener {
         if (main == null) return;
         ItemStack objet = event.getItem();
         SHVouchers.Reconnu reconnu = plugin.reconnaitre(objet);
-        if (reconnu == null) {
-            // Bon dont le fichier n'est pas chargé : il ne sert à rien, mais ne redevient pas l'objet du jeu
-            if (plugin.estBon(objet)) event.setCancelled(true);
+        if (reconnu == null && !plugin.estBon(objet)) return;
+        Player joueur = event.getPlayer();
+        Clic clic = plugin.noterClic(joueur);
+        if (pourConteneur(event)) {
+            event.setUseItemInHand(Event.Result.DENY);
             return;
         }
         // Jamais posé ni utilisé comme l'objet du jeu (coffre de l'End, cloche, teinture…), même refusé
         event.setCancelled(true);
-        Player joueur = event.getPlayer();
-        if (!plugin.premierDuTick(joueur)) return;
+        // Bon dont le fichier n'est pas chargé : il ne sert à rien, mais ne redevient pas l'objet du jeu
+        if (reconnu == null || clic == Clic.DOUBLE) return;
         if (reconnu.ancien()) plugin.remplacerEnMain(joueur, main, reconnu.bon());
-        plugin.utiliser(joueur, main, reconnu.bon());
+        plugin.utiliser(joueur, main, reconnu.bon(), clic == Clic.MAINTENU);
+    }
+
+    /**
+     * Coffre, tonneau, four, entonnoir, boîte de Shulker, coffre de l'End… sans s'accroupir : comme avec tout autre objet
+     * en main, le clic est pour le bloc.
+     */
+    private static boolean pourConteneur(PlayerInteractEvent event) {
+        Block bloc = event.getClickedBlock();
+        if (bloc == null || event.getPlayer().isSneaking()) return false;
+        BlockState etat = bloc.getState(false);
+        return etat instanceof Container || etat instanceof EnderChest;
     }
 
     /** Ni cadre, ni support d'armure, ni mouton à teindre, ni allay : un bon reste dans la main. */

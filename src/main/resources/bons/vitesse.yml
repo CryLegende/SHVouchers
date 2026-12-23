@@ -10,6 +10,7 @@ objet:
   brillance: true
 conditions:
   confirmation: true
+  un-seul-par-appui: true
 message: "<gray><bold>« <green>SH <dark_gray>»</bold> <green>Élixir de vitesse <dark_gray>• <gray>élixir <green>bu <gray>!<newline><dark_gray> • <aqua>+5 min de Vitesse II"
 commandes:
   - "minecraft:effect give {joueur} minecraft:speed 300 1"

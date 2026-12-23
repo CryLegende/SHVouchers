@@ -53,9 +53,6 @@ public final class SHVouchers extends JavaPlugin {
     static final String BYPASS = "shvouchers.bypass";
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer TEXTE = PlainTextComponentSerializer.plainText();
-    // Bouton droit gardé enfoncé : le jeu répète le clic toutes les 4 ticks (200 ms). Un clic plus rapproché que ça
-    // n'est pas un deuxième clic de confirmation.
-    private static final long MAINTENU_MS = 350;
 
     private NamespacedKey cleBon;
     private NamespacedKey cleAncienne;
@@ -64,14 +61,14 @@ public final class SHVouchers extends JavaPlugin {
     private ConversionObjets conversion;
     private Set<Material> materiauxConversion = Set.of();
 
-    // Joueurs qui ont cliqué une première fois un bon à confirmation : quel bon, jusqu'à quand, dernier clic reçu
+    // Joueurs qui ont cliqué une première fois un bon à confirmation : quel bon, jusqu'à quand
     private final Map<UUID, Attente> attentes = new ConcurrentHashMap<>();
-    // Tick du dernier bon traité par joueur : un clic sur un bloc arrive en deux paquets, un seul bon par clic
-    private final Map<UUID, Integer> dernierTick = new ConcurrentHashMap<>();
+    // Dernier clic droit de chaque joueur avec un bon en main
+    private final Map<UUID, Clic.Instant> derniersClics = new ConcurrentHashMap<>();
     private final AtomicLong utilisations = new AtomicLong();
     private final AtomicLong nanosUtilisations = new AtomicLong();
 
-    private record Attente(String bon, long fin, long dernier) {
+    private record Attente(String bon, long fin) {
     }
 
     /** Un bon reconnu dans un objet ; ancien : l'objet a une marque d'avant et doit devenir le bon actuel. */
@@ -110,7 +107,7 @@ public final class SHVouchers extends JavaPlugin {
         conversion = null;
         Menu.fermerTout(this);
         attentes.clear();
-        dernierTick.clear();
+        derniersClics.clear();
     }
 
     // ------------------------------------------------------------------ chargement
@@ -353,8 +350,11 @@ public final class SHVouchers extends JavaPlugin {
     /**
      * Le joueur fait un clic droit avec un bon. Appelé sur le fil du joueur ; les commandes partent au tick suivant
      * sur le fil principal, comme celles tapées dans la console.
+     *
+     * @param maintenu le bouton n'a pas été relâché depuis le clic d'avant
      */
-    void utiliser(Player joueur, EquipmentSlot main, Bon bon) {
+    void utiliser(Player joueur, EquipmentSlot main, Bon bon, boolean maintenu) {
+        if (maintenu && bon.unSeulParAppui()) return;
         long debut = System.nanoTime();
         Reglages r = reglages;
         boolean secondaire = bon.mainSecondaire() != null ? bon.mainSecondaire() : r.mainSecondaire();
@@ -384,12 +384,9 @@ public final class SHVouchers extends JavaPlugin {
             UUID uuid = joueur.getUniqueId();
             Attente attente = attentes.get(uuid);
             boolean enCours = attente != null && attente.bon().equals(bon.id()) && maintenant <= attente.fin();
-            if (enCours && maintenant - attente.dernier() < MAINTENU_MS) {
-                attentes.put(uuid, new Attente(attente.bon(), attente.fin(), maintenant));
-                return;
-            }
+            if (enCours && maintenu) return; // le bouton gardé enfoncé n'est pas un deuxième clic
             if (!enCours) {
-                attentes.put(uuid, new Attente(bon.id(), maintenant + r.delaiConfirmationMs(), maintenant));
+                attentes.put(uuid, new Attente(bon.id(), maintenant + r.delaiConfirmationMs()));
                 envoyer(joueur, r.messages().getString("confirmation", ""), "{titre}", bon.titre(), "{bon}", bon.id(),
                         "{secondes}", String.valueOf(r.delaiConfirmationMs() / 1000));
                 return;
@@ -466,14 +463,13 @@ public final class SHVouchers extends JavaPlugin {
 
     void oublier(UUID joueur) {
         attentes.remove(joueur);
-        dernierTick.remove(joueur);
+        derniersClics.remove(joueur);
     }
 
-    /** Faux si ce joueur a déjà eu un bon traité pendant ce tick (deuxième paquet du même clic, ou l'autre main). */
-    boolean premierDuTick(Player joueur) {
-        int tick = getServer().getCurrentTick();
-        Integer avant = dernierTick.put(joueur.getUniqueId(), tick);
-        return avant == null || avant != tick;
+    /** Note un clic droit du joueur avec un bon en main et dit ce qu'il est par rapport au précédent. */
+    Clic noterClic(Player joueur) {
+        Clic.Instant maintenant = new Clic.Instant(System.nanoTime(), getServer().getCurrentTick());
+        return Clic.suite(derniersClics.put(joueur.getUniqueId(), maintenant), maintenant);
     }
 
     /** Utilisations depuis le démarrage et coût moyen de la part du plugin (sans les commandes lancées), en µs. */

@@ -5,6 +5,8 @@
 # dossier bons/ ; son identifiant est le nom du fichier sans .yml (bons/vip.yml = bon « vip »). Un bon déjà donné
 # suit son fichier : nom, description, brillance ou matière changés, les bons en jeu deviennent le bon actuel à la
 # prochaine occasion (connexion, coffre ouvert, inventaire fermé, et toutes les 30 secondes).
+# Un clic droit sur un coffre, un tonneau, un four ou un autre bloc à inventaire ouvre le bloc et garde le bon ; le
+# bon s'y utilise accroupi.
 #
 # Commandes (racine /shvouchers, alias /voucher et /vouchers) :
 #   /shvouchers give <bon> [quantité] [joueur]   Donne des bons, à soi-même sans joueur. Depuis la console :
@@ -48,6 +50,8 @@
 #     survie-seulement: true      Absent : conditions.survie-seulement ci-dessous.
 #     main-secondaire: false      Absent : conditions.main-secondaire ci-dessous.
 #     confirmation: true          Deux clics droits pour l'utiliser (délai : conditions.delai-confirmation).
+#     un-seul-par-appui: true     Le clic gardé enfoncé n'en utilise qu'un : il faut le relâcher pour le suivant.
+#                                 Absent ou false : un bon de plus toutes les 200 ms tant qu'il reste enfoncé.
 #     permission-requise: ""      Refusé sans cette permission.
 #     refus-si-permission:        Refusé si le joueur a une de ces permissions (déjà le grade, par exemple).
 #       - vault.vip

@@ -27,6 +27,7 @@ info:
   titre: "<gray><bold>« <yellow>SH <dark_gray>»</bold> <yellow>{titre} <dark_gray>({bon})"
   objet: "<dark_gray> • <gray>Objet : <yellow>{materiau} <dark_gray>- {fichier}"
   conditions: "<dark_gray> • <gray>Survie seulement : <yellow>{survie} <dark_gray>- <gray>main secondaire : <yellow>{secondaire} <dark_gray>- <gray>confirmation : <yellow>{confirmation} <dark_gray>- <gray>permissions : <yellow>{permissions}"
+  appui: "<dark_gray> • <gray>Un seul par appui : il faut <yellow>relâcher le clic <gray>pour en utiliser un autre"
   tirage: "<dark_gray> • <gray>Tirage : <yellow>{min} <gray>à <yellow>{max}<gray>, de <yellow>{pas} <gray>en <yellow>{pas}"
   commande: "<dark_gray> • <gray>/{commande}"
   oui: "oui"

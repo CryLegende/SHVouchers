@@ -131,6 +131,7 @@ final class Commande implements TabExecutor {
         plugin.message(s, "info.conditions", "{survie}", survie ? oui : non, "{secondaire}", secondaire ? oui : non,
                 "{confirmation}", bon.confirmation() ? oui : non,
                 "{permissions}", permissions.isEmpty() ? non : String.join(" ", permissions));
+        if (bon.unSeulParAppui()) plugin.message(s, "info.appui");
         if (bon.tirage() != null) {
             plugin.message(s, "info.tirage", "{min}", String.valueOf(bon.tirage().min()), "{max}", String.valueOf(bon.tirage().max()),
                     "{pas}", String.valueOf(bon.tirage().pas()));

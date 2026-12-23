@@ -18,6 +18,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * @param modele           objet à la quantité 1, jamais donné tel quel : copié à chaque don
  * @param survieSeulement  null : la valeur de config.yml
  * @param mainSecondaire   null : la valeur de config.yml
+ * @param unSeulParAppui   le bouton gardé enfoncé n'en utilise qu'un : il faut le relâcher pour le suivant
  * @param messagePret      message déjà mis en forme quand il n'a aucune valeur à remplacer, sinon null
  * @param tirage           null : pas de {montant}
  * @param son              null : aucun son
@@ -30,6 +31,7 @@ record Bon(
         Boolean survieSeulement,
         Boolean mainSecondaire,
         boolean confirmation,
+        boolean unSeulParAppui,
         String permissionRequise,
         List<String> refusSiPermission,
         String messageRefus,
