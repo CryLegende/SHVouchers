@@ -9,6 +9,7 @@ import org.Cry_Legende.socle.ConversionObjets;
 import org.Cry_Legende.socle.Dons;
 import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.socle.NomsJeu;
+import org.Cry_Legende.socle.Socle;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -25,7 +26,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.FireworkMeta;
-import org.bukkit.permissions.Permission;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -41,7 +41,6 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -82,11 +81,7 @@ public final class SHVouchers extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        // Un premier chargement à chaud n'enregistre pas toujours les permissions du plugin.yml
-        PluginManager pm = getServer().getPluginManager();
-        for (Permission permission : getPluginMeta().getPermissions()) {
-            if (pm.getPermission(permission.getName()) == null) pm.addPermission(permission);
-        }
+        Socle.demarrer(this);
         cleBon = new NamespacedKey(this, "bon");
         cleAncienne = Objects.requireNonNull(NamespacedKey.fromString("crazyvouchers:crazyvouchers_voucher_item"));
         cleFeu = new NamespacedKey(this, "feu");
@@ -98,6 +93,7 @@ public final class SHVouchers extends JavaPlugin {
         demarrerConversion();
         getLogger().info(lus.bons().size() + " bon(s) chargé(s).");
 
+        PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(new Ecouteur(this), this);
         pm.registerEvents(new Menu.Ecouteur(this), this);
         Commande commande = new Commande(this);
@@ -152,8 +148,12 @@ public final class SHVouchers extends JavaPlugin {
                     avant.sonRefus(), avant.sonMenuDon(), avant.sonMenuPage(), avant.interdits(), avant.menuPagePrecedente(),
                     avant.menuPageSuivante(), messages, bons, Set.copyOf(materiaux), Set.copyOf(noms));
         }
-        Set<String> interdits = new LinkedHashSet<>();
-        config.getStringList("interdit-dans").forEach(s -> interdits.add(s.strip().toLowerCase(Locale.ROOT)));
+        Set<String> interdits = new HashSet<>();
+        for (String ecrit : config.getStringList("interdit-dans")) {
+            String usage = ecrit.strip().toLowerCase(Locale.ROOT);
+            if (Ecouteur.USAGES.contains(usage)) interdits.add(usage);
+            else problemes.add("config.yml interdit-dans : « " + ecrit + " » inconnu, ignoré. Usages : " + String.join(", ", Ecouteur.USAGES) + ".");
+        }
         Material precedente = NomsJeu.materiau(config.getString("menu.page-precedente"), getLogger(), "config.yml menu.page-precedente");
         Material suivante = NomsJeu.materiau(config.getString("menu.page-suivante"), getLogger(), "config.yml menu.page-suivante");
         return new Reglages(

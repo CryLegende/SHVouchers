@@ -26,7 +26,7 @@ Utilisé sur : **Opale**.
 - **Effet** : un son pour le joueur seul, un feu d'artifice sans dégâts.
 - Une ligne de journal par bon utilisé, réglée une seule fois dans `config.yml` (par exemple vers SHLogs).
 
-Un bon ne sert d'ingrédient nulle part : établi, fabricant automatique, enclume, table de forgeron, meule, métier à tisser, table de cartographie, tailleur de pierre, alambic (liste réglable). Il ne se pose pas et ne s'utilise pas comme l'objet du jeu, ni sur un cadre, un support d'armure ou une créature.
+Un bon ne sert d'ingrédient nulle part : établi, fabricant automatique, enclume, table de forgeron, meule, métier à tisser, table de cartographie, tailleur de pierre, alambic (liste réglable). Il ne se pose pas et ne s'utilise pas comme l'objet du jeu, ni sur un cadre, un support d'armure ou une créature, ni dans un distributeur (un dropper le pose normalement).
 
 ## Le clic droit
 

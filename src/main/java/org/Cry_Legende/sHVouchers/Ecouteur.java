@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHVouchers;
 
 import com.destroystokyo.paper.event.inventory.PrepareResultEvent;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
@@ -13,6 +14,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryAction;
@@ -28,11 +30,17 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.List;
+
 /**
  * Clic droit avec un bon, et les usages interdits d'un bon (recettes, enclume, alambic…). Tourne sur plusieurs fils
  * à la fois : rien n'est gardé ici, l'état vit dans le plugin (structures concurrentes, réglages remplacés d'un bloc).
  */
 final class Ecouteur implements Listener {
+
+    /** Usages que « interdit-dans » de config.yml peut fermer aux bons. */
+    static final List<String> USAGES = List.of("fabrication", "enclume", "forge", "meule", "metier-a-tisser", "cartographie",
+            "tailleur", "alambic");
 
     private final SHVouchers plugin;
 
@@ -80,6 +88,12 @@ final class Ecouteur implements Listener {
     public void onClicEntite(PlayerInteractEntityEvent event) {
         ItemStack objet = event.getPlayer().getInventory().getItem(event.getHand());
         if (plugin.estBon(objet)) event.setCancelled(true);
+    }
+
+    /** Un distributeur lancerait une fiole de bon comme celle du jeu : le bon y reste. Un dropper le pose tel quel, lui peut. */
+    @EventHandler(ignoreCancelled = true)
+    public void onDistributeur(BlockDispenseEvent event) {
+        if (event.getBlock().getType() == Material.DISPENSER && plugin.estBon(event.getItem())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
