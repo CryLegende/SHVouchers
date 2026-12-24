@@ -447,6 +447,9 @@ public final class SHVouchers extends JavaPlugin {
         for (String commande : bon.commandes()) {
             lancer(remplacer(commande, "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
         }
+        // Ce que donnent les commandes (argent, grade, clé) est déjà écrit, l'inventaire ne l'est sinon que toutes les quelques
+        // minutes : un serveur coupé net rendrait un bon déjà utilisé
+        if (joueur.isOnline()) joueur.saveData();
         lancer(remplacer(reglages.journal(), "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
     }
 
