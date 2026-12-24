@@ -1,12 +1,17 @@
 package org.Cry_Legende.sHVouchers;
 
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.Cry_Legende.socle.FichierConfig;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +48,14 @@ class LecteurBonTest {
         assertThrows(IllegalArgumentException.class, () -> LecteurBon.controler(List.of("eco give {joueur} {montant}"), null));
         assertDoesNotThrow(() -> LecteurBon.controler(List.of("eco give {joueur} {montant}"), tirage));
         assertDoesNotThrow(() -> LecteurBon.controler(List.of("rc spawner1 {joueur}"), null));
+    }
+
+    @Test
+    void unFichierIllisibleDitSaLigneEtLeProbleme(@TempDir Path dossier) throws IOException {
+        Path f = dossier.resolve("vip.yml");
+        Files.writeString(f, "titre: \"VIP\"\nobjet:\n  materiau: paper\n  nom: \"VIP\n");
+        InvalidConfigurationException e = assertThrows(InvalidConfigurationException.class, () -> FichierConfig.lire(f));
+        assertEquals("ligne 4 : un guillemet ouvert et jamais refermé", SHVouchers.detail(e));
     }
 
     @Test

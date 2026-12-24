@@ -7,6 +7,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.Cry_Legende.socle.ConversionObjets;
 import org.Cry_Legende.socle.Dons;
+import org.Cry_Legende.socle.Ecriture;
 import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.socle.Socle;
@@ -69,9 +70,9 @@ public final class SHVouchers extends JavaPlugin {
     private final Map<UUID, Attente> attentes = new ConcurrentHashMap<>();
     // Dernier clic droit de chaque joueur avec un bon en main
     private final Map<UUID, Clic.Instant> derniersClics = new ConcurrentHashMap<>();
-    private final AtomicLong utilisations = new AtomicLong();
     // Dons demandés d'un autre fil que celui du joueur, en attente de son prochain tick
     private final Set<Runnable> donsEnAttente = ConcurrentHashMap.newKeySet();
+    private final AtomicLong utilisations = new AtomicLong();
     private final AtomicLong nanosUtilisations = new AtomicLong();
 
     private record Attente(String bon, long fin) {
@@ -106,9 +107,9 @@ public final class SHVouchers extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (conversion != null) conversion.arreter();
         donsEnAttente.forEach(Runnable::run); // il n'y a plus de tick pour eux
         donsEnAttente.clear();
+        if (conversion != null) conversion.arreter();
         conversion = null;
         Menu.fermerTout(this);
         attentes.clear();
@@ -131,8 +132,8 @@ public final class SHVouchers extends JavaPlugin {
     }
 
     private Reglages lire(Reglages avant, List<String> problemes) {
-        YamlConfiguration config = fichier("config.yml", problemes);
-        YamlConfiguration messages = fichier("messages.yml", problemes);
+        YamlConfiguration config = fichier("config.yml", avant, problemes);
+        YamlConfiguration messages = fichier("messages.yml", avant, problemes);
         if (config == null) config = avant != null ? null : jar("config.yml");
         if (messages == null) messages = avant != null ? avant.messages() : jar("messages.yml");
         else LecteurBon.verifierTextes(messages, "messages.yml", problemes);
@@ -176,11 +177,11 @@ public final class SHVouchers extends JavaPlugin {
     }
 
     /** Un fichier du dossier, complété avec les options nouvelles du jar ; null s'il est illisible. */
-    private YamlConfiguration fichier(String nom, List<String> problemes) {
+    private YamlConfiguration fichier(String nom, Reglages avant, List<String> problemes) {
         try {
             return FichierConfig.charger(this, nom);
         } catch (IOException | InvalidConfigurationException e) {
-            problemes.add(nom + " illisible, version précédente gardée : " + detail(e));
+            problemes.add(nom + " illisible, " + (avant == null ? "valeurs du jar utilisées" : "version précédente gardée") + " : " + detail(e));
             return null;
         }
     }
@@ -227,11 +228,8 @@ public final class SHVouchers extends JavaPlugin {
             }
             try {
                 // Lu tel quel : un fichier de bon est du contenu, le jar n'y ajoute rien
-                String texte = Files.readString(f.toPath(), StandardCharsets.UTF_8);
-                if (!texte.isEmpty() && texte.charAt(0) == '\uFEFF') texte = texte.substring(1);
-                YamlConfiguration y = new YamlConfiguration();
-                y.loadFromString(texte);
-                problemes.addAll(LecteurBon.avis(nom, texte, modele));
+                YamlConfiguration y = FichierConfig.lire(f.toPath());
+                problemes.addAll(LecteurBon.avis(nom, Files.readString(f.toPath()).replace("\uFEFF", ""), modele));
                 bons.put(cle, LecteurBon.lire(id, y, cleBon, getLogger(), nom));
             } catch (IOException | InvalidConfigurationException | RuntimeException e) {
                 // Un fichier fautif n'emporte que son bon : les autres restent des bons, pas des objets du jeu
@@ -266,7 +264,7 @@ public final class SHVouchers extends JavaPlugin {
         y.set("materiaux", materiaux.stream().map(m -> m.getKey().toString()).sorted().toList());
         y.set("noms", noms.stream().sorted().toList());
         try {
-            y.save(f);
+            Ecriture.ecrire(f.toPath(), y.saveToString());
         } catch (IOException e) {
             getLogger().warning("donnees.yml : écriture impossible (" + e.getMessage() + ").");
         }
@@ -286,9 +284,11 @@ public final class SHVouchers extends JavaPlugin {
         });
     }
 
+    /** Le problème d'un fichier (« ligne 12 : un guillemet ouvert et jamais refermé »), sans son nom que la phrase donne déjà. */
     static String detail(Exception e) {
-        String m = e.getMessage();
-        return m == null || m.isBlank() ? e.getClass().getSimpleName() : m.replace('\n', ' ').strip();
+        Throwable t = e instanceof InvalidConfigurationException && e.getCause() != null ? e.getCause() : e;
+        String m = t.getMessage();
+        return m == null || m.isBlank() ? t.getClass().getSimpleName() : m.replace('\n', ' ').strip();
     }
 
     // ------------------------------------------------------------------ reconnaissance
