@@ -49,7 +49,7 @@ Le clic droit est traité sur le fil du joueur et sort tout de suite pour un obj
 
 | Commande | Alias | Description | Permission |
 |---|---|---|---|
-| `/shvouchers give <bon> [quantité] [joueur]` | `/voucher`, `/vouchers` | Donne des bons, à soi-même sans joueur. Depuis la console : `voucher give <bon> <quantité> <joueur>`. | `shvouchers.admin.give` |
+| `/shvouchers give <bon> [quantité] [joueur]` | `/voucher`, `/vouchers` | Donne des bons, à soi-même sans joueur, 100 piles au plus. Depuis la console : `voucher give <bon> <quantité> <joueur>`. | `shvouchers.admin.give` |
 | `/shvouchers list` | `/voucher`, `/vouchers` | Liste les bons chargés, leur nombre d'utilisations depuis le démarrage et leur coût moyen. | `shvouchers.admin.list` |
 | `/shvouchers info <bon>` | `/voucher`, `/vouchers` | Détail d'un bon : matière, conditions, tirage, commandes. | `shvouchers.admin.info` |
 | `/shvouchers menu` | `/voucher`, `/vouchers` | Menu des bons : clic gauche pour un bon, clic droit pour une pile. | `shvouchers.admin.menu` |

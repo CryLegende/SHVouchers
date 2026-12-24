@@ -71,7 +71,8 @@ final class Commande implements TabExecutor {
             } catch (NumberFormatException e) {
                 quantite = 0;
             }
-            if (quantite < 1) {
+            // Comme /give, 100 piles au plus : au-delà, c'est un zéro de trop et le sol se couvrirait d'objets
+            if (quantite < 1 || quantite > 100 * bon.modele().getMaxStackSize()) {
                 plugin.message(s, "quantite-invalide", "{quantite}", args[2]);
                 return;
             }
@@ -92,7 +93,8 @@ final class Commande implements TabExecutor {
         int n = quantite;
         Player joueur = cible;
         // Le don se fait sur le fil du joueur (inventaire, reste posé à ses pieds)
-        joueur.getScheduler().run(plugin, t -> plugin.donner(joueur, bon, n), null);
+        joueur.getScheduler().run(plugin, t -> plugin.donner(joueur, bon, n), () -> plugin.getLogger().warning(
+                joueur.getName() + " est parti avant de recevoir son don, à refaire : voucher give " + bon.id() + " " + n + " " + joueur.getName()));
         plugin.message(s, "donne", "{quantite}", String.valueOf(n), "{titre}", bon.titre(), "{bon}", bon.id(),
                 "{joueur}", joueur.getName());
     }

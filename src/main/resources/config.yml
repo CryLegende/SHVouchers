@@ -9,8 +9,8 @@
 # bon s'y utilise accroupi.
 #
 # Commandes (racine /shvouchers, alias /voucher et /vouchers) :
-#   /shvouchers give <bon> [quantité] [joueur]   Donne des bons, à soi-même sans joueur. Depuis la console :
-#                                                /voucher give <bon> <quantité> <joueur>.
+#   /shvouchers give <bon> [quantité] [joueur]   Donne des bons, à soi-même sans joueur, 100 piles au plus. Depuis la
+#                                                console : /voucher give <bon> <quantité> <joueur>.
 #   /shvouchers list                             Liste les bons chargés et leur utilisation depuis le démarrage.
 #   /shvouchers info <bon>                       Détail d'un bon : matière, conditions, tirage, commandes.
 #   /shvouchers menu                             Menu des bons : clic gauche pour un bon, clic droit pour une pile.
