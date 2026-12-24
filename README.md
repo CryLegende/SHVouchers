@@ -79,7 +79,7 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 plugins/SHVouchers/
 ├── <a href="src/main/resources/config.yml">config.yml</a>          conditions, journal, usages interdits, sons ; en-tête = toutes les options d'un bon
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>        messages du plugin
-├── donnees.yml         tenu par le plugin : matières de tous les bons déjà chargés
+├── donnees.yml         tenu par le plugin : matières et noms de tous les bons déjà chargés
 └── bons/               un fichier par bon, créé avec ces exemples au premier démarrage
     ├── <a href="src/main/resources/bons/diamants.yml">diamants.yml</a>
     ├── <a href="src/main/resources/bons/vitesse.yml">vitesse.yml</a>
