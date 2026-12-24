@@ -131,6 +131,7 @@ public final class SHVouchers extends JavaPlugin {
         YamlConfiguration messages = fichier("messages.yml", problemes);
         if (config == null) config = avant != null ? null : jar("config.yml");
         if (messages == null) messages = avant != null ? avant.messages() : jar("messages.yml");
+        else LecteurBon.verifierTextes(messages, "messages.yml", problemes);
 
         Map<String, Bon> bons = lireBons(avant, problemes);
         Set<Material> materiaux = EnumSet.noneOf(Material.class);

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -61,6 +62,25 @@ class LecteurBonTest {
         assertEquals("bons/x.yml, ligne 4 : l'option « objet.brillence » n'existe pas, vouliez-vous écrire « brillance » ?", avis.get(0));
         assertEquals("bons/x.yml, ligne 6 : « conditions.confirmation » attend true ou false.", avis.get(1));
         assertEquals("bons/x.yml, ligne 7 : l'option « comandes » n'existe pas, vouliez-vous écrire « commandes » ?", avis.get(2));
+    }
+
+    @Test
+    void unMessageIllisibleReprendLeTexteDuJar() throws Exception {
+        YamlConfiguration jar = new YamlConfiguration();
+        jar.loadFromString(jar("messages.yml"));
+        YamlConfiguration messages = new YamlConfiguration();
+        messages.loadFromString("confirmation: \"\\u00A7cEncore un clic\"\nrefus:\n  survie: \"<red>Survie\"\n");
+        messages.setDefaults(jar);
+        List<String> problemes = new ArrayList<>();
+        LecteurBon.verifierTextes(messages, "messages.yml", problemes);
+        assertEquals(1, problemes.size(), problemes.toString());
+        assertTrue(problemes.getFirst().startsWith("messages.yml confirmation : texte illisible"), problemes.getFirst());
+        assertEquals(jar.getString("confirmation"), messages.getString("confirmation"));
+        assertEquals("<red>Survie", messages.getString("refus.survie"));
+
+        List<String> usine = new ArrayList<>();
+        LecteurBon.verifierTextes(jar, "messages.yml", usine);
+        assertEquals(List.of(), usine);
     }
 
     @Test

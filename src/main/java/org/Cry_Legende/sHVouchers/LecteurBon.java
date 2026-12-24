@@ -238,6 +238,20 @@ final class LecteurBon {
         }
     }
 
+    /** Retire de messages.yml les textes illisibles : celui du jar prend leur place, et chacun est nommé dans les problèmes. */
+    static void verifierTextes(YamlConfiguration messages, String fichier, List<String> problemes) {
+        for (String cle : messages.getKeys(true)) {
+            List<String> textes = messages.isList(cle) ? messages.getStringList(cle)
+                    : messages.isString(cle) ? List.of(messages.getString(cle, "")) : List.of();
+            try {
+                textes.forEach(texte -> texte(texte, fichier + " " + cle));
+            } catch (IllegalArgumentException e) {
+                problemes.add(e.getMessage() + ". Le texte d'usine le remplace.");
+                messages.set(cle, null);
+            }
+        }
+    }
+
     /** Valeur « textures » d'une tête : empreinte de la texture, adresse de la texture ou valeur déjà encodée. */
     private static String texture(String tete) {
         String adresse = null;
