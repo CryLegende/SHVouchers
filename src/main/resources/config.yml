@@ -61,7 +61,7 @@
 #     min: 45000
 #     max: 59000
 #     pas: 1000
-#   commandes:                    Lancées par la console au tick suivant, dans l'ordre.
+#   commandes:                    Lancées par la console, dans l'ordre. Au moins une : un bon sans commande est refusé.
 #     - "exp give {joueur} {montant}"
 #   effet:
 #     son:                        Joué au joueur seul.
@@ -74,6 +74,9 @@
 #         - orange                red, silver, teal, white, yellow, ou #RRGGBB.
 #         - yellow
 # Dans message, commandes et message-refus : {joueur}, {titre}, {bon} (identifiant), {montant} (tirage).
+# Un fichier fautif (option mal écrite, code couleur § au lieu de <red>, {montant} sans tirage) est nommé dans la console et
+# dans la réponse de /shvouchers reload. Un bon refusé garde sa version précédente ; s'il n'en a pas, il reste dans les mains
+# des joueurs sans pouvoir être utilisé, jusqu'à ce que son fichier soit corrigé.
 # ======================================================================== #
 
 # Conditions de tous les bons ; un bon peut changer survie-seulement et main-secondaire dans ses conditions.

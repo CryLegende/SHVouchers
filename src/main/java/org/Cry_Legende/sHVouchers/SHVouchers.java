@@ -182,12 +182,21 @@ public final class SHVouchers extends JavaPlugin {
 
     private YamlConfiguration jar(String nom) {
         YamlConfiguration y = new YamlConfiguration();
-        try (InputStream in = getResource(nom)) {
-            if (in != null) y.loadFromString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        } catch (IOException | InvalidConfigurationException e) {
+        try {
+            y.loadFromString(texteDuJar(nom));
+        } catch (InvalidConfigurationException e) {
             getLogger().log(Level.SEVERE, nom + " du jar illisible", e);
         }
         return y;
+    }
+
+    private String texteDuJar(String nom) {
+        try (InputStream in = getResource(nom)) {
+            return in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            getLogger().log(Level.SEVERE, nom + " du jar illisible", e);
+            return "";
+        }
     }
 
     /** Les bons de bons/, triés par nom de fichier. Au tout premier démarrage, le dossier reçoit les bons d'exemple. */
@@ -201,6 +210,7 @@ public final class SHVouchers extends JavaPlugin {
         File[] fichiers = dossier.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".yml"));
         if (fichiers == null) fichiers = new File[0];
         Arrays.sort(fichiers);
+        String modele = texteDuJar("modele-bon.yml");
         Map<String, Bon> bons = new LinkedHashMap<>();
         for (File f : fichiers) {
             String id = f.getName().substring(0, f.getName().length() - 4);
@@ -216,10 +226,12 @@ public final class SHVouchers extends JavaPlugin {
                 if (!texte.isEmpty() && texte.charAt(0) == '\uFEFF') texte = texte.substring(1);
                 YamlConfiguration y = new YamlConfiguration();
                 y.loadFromString(texte);
+                problemes.addAll(LecteurBon.avis(nom, texte, modele));
                 bons.put(cle, LecteurBon.lire(id, y, cleBon, getLogger(), nom));
-            } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
+            } catch (IOException | InvalidConfigurationException | RuntimeException e) {
+                // Un fichier fautif n'emporte que son bon : les autres restent des bons, pas des objets du jeu
                 Bon ancien = avant == null ? null : avant.bons().get(cle);
-                problemes.add(nom + " illisible (" + detail(e) + ")" + (ancien != null ? ", version précédente gardée." : ", bon pas chargé."));
+                problemes.add(nom + " refusé (" + detail(e) + ")" + (ancien != null ? ", version précédente gardée." : ", bon pas chargé."));
                 if (ancien != null) bons.put(cle, ancien);
             }
         }

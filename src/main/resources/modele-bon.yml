@@ -1,0 +1,43 @@
+# Toutes les options d'un fichier de bons/, chacune avec une valeur du bon genre. Au chargement, le plugin y compare chaque bon et
+# nomme dans la console une option inconnue, mal écrite ou du mauvais genre. Lu dans le jar, jamais copié sur le serveur.
+# Ce que fait chaque option est écrit en tête de config.yml.
+titre: "Nom simple"
+objet:
+  materiau: paper
+  nom: "<white>Nom affiché"
+  description:
+    - "<gray>Une ligne"
+  brillance: true
+  modele: "minecraft:paper"
+  info-bulle-masquee: false
+  composants-masques:
+    - minecraft:trim
+  garniture:
+    materiau: quartz
+    motif: sentry
+  tete: "empreinte de la texture"
+conditions:
+  survie-seulement: true
+  main-secondaire: false
+  confirmation: false
+  un-seul-par-appui: false
+  permission-requise: "exemple.permission"
+  refus-si-permission:
+    - exemple.permission
+  message-refus: "<gray>Texte"
+message: "<gray>Texte"
+tirage:
+  min: 1
+  max: 10
+  pas: 1
+commandes:
+  - "minecraft:give {joueur} paper {montant}"
+effet:
+  son:
+    nom: entity.player.levelup
+    volume: 1.0
+    hauteur: 1.0
+  feu-artifice:
+    forme: ball
+    couleurs:
+      - red

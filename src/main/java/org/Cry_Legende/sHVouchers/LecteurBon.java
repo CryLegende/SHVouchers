@@ -14,6 +14,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.Cry_Legende.socle.FusionYaml;
 import org.Cry_Legende.socle.NomsJeu;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
@@ -57,7 +58,8 @@ final class LecteurBon {
 
     /**
      * @param fichier nom du fichier, pour les avertissements (« bons/vip.yml »)
-     * @throws IllegalArgumentException si le bon ne peut pas exister (matériau absent ou inconnu, tirage impossible)
+     * @throws IllegalArgumentException si le bon ne peut pas servir (matériau absent ou inconnu, texte illisible, aucune
+     *                                  commande, tirage impossible) : mieux vaut un bon refusé ici qu'un bon pris pour rien
      */
     static Bon lire(String id, YamlConfiguration y, NamespacedKey cle, Logger log, String fichier) {
         ConfigurationSection o = y.getConfigurationSection("objet");
@@ -69,10 +71,11 @@ final class LecteurBon {
 
         ItemStack objet = ItemStack.of(materiau);
         String nom = o.getString("nom", "");
-        if (!nom.isEmpty()) objet.setData(DataComponentTypes.CUSTOM_NAME, texteObjet(nom));
+        if (!nom.isEmpty()) objet.setData(DataComponentTypes.CUSTOM_NAME, texteObjet(nom, "objet.nom"));
         List<String> description = o.getStringList("description");
         if (!description.isEmpty()) {
-            objet.setData(DataComponentTypes.LORE, ItemLore.lore(description.stream().map(LecteurBon::texteObjet).toList()));
+            objet.setData(DataComponentTypes.LORE,
+                    ItemLore.lore(description.stream().map(l -> texteObjet(l, "objet.description")).toList()));
         }
         if (o.isBoolean("brillance")) objet.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, o.getBoolean("brillance"));
 
@@ -122,6 +125,7 @@ final class LecteurBon {
         if (titre.isBlank()) {
             titre = nom.isEmpty() ? id : PlainTextComponentSerializer.plainText().serialize(MM.deserialize(nom)).strip();
         }
+        texte(titre, "titre");
 
         ConfigurationSection c = y.getConfigurationSection("conditions");
         Boolean survie = c != null && c.isBoolean("survie-seulement") ? c.getBoolean("survie-seulement") : null;
@@ -132,6 +136,7 @@ final class LecteurBon {
         List<String> refus = c == null ? List.of() : c.getStringList("refus-si-permission").stream()
                 .map(String::strip).filter(s -> !s.isEmpty()).toList();
         String messageRefus = c == null ? "" : c.getString("message-refus", "");
+        texte(messageRefus, "conditions.message-refus");
 
         Bon.Tirage tirage = null;
         ConfigurationSection t = y.getConfigurationSection("tirage");
@@ -170,11 +175,43 @@ final class LecteurBon {
             }
         }
 
+        List<String> commandes = List.copyOf(y.getStringList("commandes"));
+        controler(commandes, tirage);
         String message = y.getString("message", "");
+        Component lu = texte(message, "message");
         // Mis en forme une fois pour toutes quand rien n'y change d'un joueur à l'autre
-        Component pret = message.isEmpty() || message.contains("{") ? null : MM.deserialize(message);
+        Component pret = message.isEmpty() || message.contains("{") ? null : lu;
         return new Bon(id, titre, objet, survie, secondaire, confirmation, unSeulParAppui, requise, refus, messageRefus,
-                message, pret, List.copyOf(y.getStringList("commandes")), tirage, son, feu);
+                message, pret, commandes, tirage, son, feu);
+    }
+
+    /** Refuse un bon qui serait pris au joueur sans rien lui donner. */
+    static void controler(List<String> commandes, Bon.Tirage tirage) {
+        if (commandes.stream().allMatch(String::isBlank)) {
+            throw new IllegalArgumentException("aucune commande : le bon serait pris sans rien donner");
+        }
+        if (tirage == null && commandes.stream().anyMatch(s -> s.contains("{montant}"))) {
+            throw new IllegalArgumentException("{montant} dans commandes, mais pas de section tirage");
+        }
+    }
+
+    /**
+     * Ce qui ne sera pas lu dans le fichier d'un bon, en phrases : option inconnue (avec celle qui lui ressemble), valeur du
+     * mauvais genre, option écrite deux fois.
+     *
+     * @param modele texte de modele-bon.yml, qui porte toutes les options d'un bon
+     */
+    static List<String> avis(String fichier, String texte, String modele) {
+        List<String> phrases = new ArrayList<>();
+        for (FusionYaml.Avis a : FusionYaml.verifier(texte, modele, List.of())) {
+            phrases.add(fichier + ", ligne " + a.ligne() + " : " + switch (a.genre()) {
+                case INCONNUE -> "l'option « " + a.chemin() + " » n'existe pas"
+                        + (a.attendu() == null ? "." : ", vouliez-vous écrire « " + a.attendu() + " » ?");
+                case GENRE -> "« " + a.chemin() + " » attend " + a.attendu() + ".";
+                case DOUBLE -> "« " + a.chemin() + " » est déjà écrit ligne " + a.attendu() + ", seule la dernière compte.";
+            });
+        }
+        return phrases;
     }
 
     /** Son d'une section {nom, volume, hauteur} ; null si la section manque ou si le nom est vide. */
@@ -188,8 +225,17 @@ final class LecteurBon {
     }
 
     /** Texte d'un objet : sans italique, sauf là où le texte le demande. */
-    private static Component texteObjet(String texte) {
-        return MM.deserialize(texte).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    private static Component texteObjet(String texte, String option) {
+        return texte(texte, option).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+
+    /** Texte MiniMessage, lu dès le chargement : il lève une erreur sur un code couleur § et le fichier en cause est nommé. */
+    static Component texte(String texte, String option) {
+        try {
+            return MM.deserialize(texte);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(option + " : texte illisible « " + texte + " », écrire les couleurs <red>, <bold>… et non §c, §l", e);
+        }
     }
 
     /** Valeur « textures » d'une tête : empreinte de la texture, adresse de la texture ou valeur déjà encodée. */
