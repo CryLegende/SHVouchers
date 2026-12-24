@@ -70,6 +70,8 @@ public final class SHVouchers extends JavaPlugin {
     // Dernier clic droit de chaque joueur avec un bon en main
     private final Map<UUID, Clic.Instant> derniersClics = new ConcurrentHashMap<>();
     private final AtomicLong utilisations = new AtomicLong();
+    // Dons demandés d'un autre fil que celui du joueur, en attente de son prochain tick
+    private final Set<Runnable> donsEnAttente = ConcurrentHashMap.newKeySet();
     private final AtomicLong nanosUtilisations = new AtomicLong();
 
     private record Attente(String bon, long fin) {
@@ -105,6 +107,8 @@ public final class SHVouchers extends JavaPlugin {
     @Override
     public void onDisable() {
         if (conversion != null) conversion.arreter();
+        donsEnAttente.forEach(Runnable::run); // il n'y a plus de tick pour eux
+        donsEnAttente.clear();
         conversion = null;
         Menu.fermerTout(this);
         attentes.clear();
@@ -510,9 +514,25 @@ public final class SHVouchers extends JavaPlugin {
 
     // ------------------------------------------------------------------ dons
 
-    /** Donne des bons à un joueur : inventaire d'abord, le reste posé sur lui. À appeler sur le fil du joueur. */
+    /**
+     * Donne des bons à un joueur : inventaire d'abord, le reste posé sur lui. Sur son fil (console, box, lucky block, menu), tout
+     * de suite : un joueur qui part ou un serveur qui s'arrête dans le même tick ne perd rien. D'un autre fil, à son prochain tick.
+     */
     void donner(Player joueur, Bon bon, int quantite) {
-        Dons.donner(joueur, bon.objet(quantite));
+        if (getServer().isOwnedByCurrentRegion(joueur)) {
+            Dons.donner(joueur, bon.objet(quantite));
+            return;
+        }
+        Runnable don = () -> Dons.donner(joueur, bon.objet(quantite));
+        Runnable parti = () -> {
+            donsEnAttente.remove(don);
+            getLogger().warning(joueur.getName() + " est parti avant de recevoir son don, à refaire : voucher give " + bon.id() + " "
+                    + quantite + " " + joueur.getName());
+        };
+        donsEnAttente.add(don);
+        if (joueur.getScheduler().run(this, t -> {
+            if (donsEnAttente.remove(don)) don.run();
+        }, parti) == null) parti.run();
     }
 
     // ------------------------------------------------------------------ textes

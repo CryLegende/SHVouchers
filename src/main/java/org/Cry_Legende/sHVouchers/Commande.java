@@ -90,13 +90,9 @@ final class Commande implements TabExecutor {
             plugin.message(s, "usage-give", "{commande}", label);
             return;
         }
-        int n = quantite;
-        Player joueur = cible;
-        // Le don se fait sur le fil du joueur (inventaire, reste posé à ses pieds)
-        joueur.getScheduler().run(plugin, t -> plugin.donner(joueur, bon, n), () -> plugin.getLogger().warning(
-                joueur.getName() + " est parti avant de recevoir son don, à refaire : voucher give " + bon.id() + " " + n + " " + joueur.getName()));
-        plugin.message(s, "donne", "{quantite}", String.valueOf(n), "{titre}", bon.titre(), "{bon}", bon.id(),
-                "{joueur}", joueur.getName());
+        plugin.donner(cible, bon, quantite);
+        plugin.message(s, "donne", "{quantite}", String.valueOf(quantite), "{titre}", bon.titre(), "{bon}", bon.id(),
+                "{joueur}", cible.getName());
     }
 
     private void lister(CommandSender s) {

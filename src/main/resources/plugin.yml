@@ -4,6 +4,11 @@ main: org.Cry_Legende.sHVouchers.SHVouchers
 api-version: '1.21'
 description: "Bons qu'un joueur utilise d'un clic droit pour recevoir une récompense, chacun réglé dans son propre fichier."
 author: Cry_Legende
+# Démarré avant eux, donc arrêté après : les box et les lucky blocks encore ouverts donnent leur lot pendant leur arrêt, et ce
+# lot est souvent un « voucher give ».
+loadbefore:
+  - SHCrates
+  - SHLuckyBlocks
 
 commands:
   shvouchers:
