@@ -55,6 +55,7 @@ import java.util.logging.Level;
 public final class SHVouchers extends JavaPlugin {
 
     static final String BYPASS = "shvouchers.bypass";
+    private static final int PLACE_MAIN_SECONDAIRE = 40;
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer TEXTE = PlainTextComponentSerializer.plainText();
 
@@ -352,8 +353,8 @@ public final class SHVouchers extends JavaPlugin {
     // ------------------------------------------------------------------ utilisation
 
     /**
-     * Le joueur fait un clic droit avec un bon. Appelé sur le fil du joueur ; les commandes partent au tick suivant
-     * sur le fil principal, comme celles tapées dans la console.
+     * Le joueur fait un clic droit avec un bon. Appelé sur le fil du joueur : les conditions et la confirmation se jugent ici,
+     * le bon n'est pris qu'au tick suivant, avec ses commandes (voir {@link #consommer}).
      *
      * @param maintenu le bouton n'a pas été relâché depuis le clic d'avant
      */
@@ -397,34 +398,43 @@ public final class SHVouchers extends JavaPlugin {
             }
             attentes.remove(uuid);
         }
+        int place = main == EquipmentSlot.OFF_HAND ? PLACE_MAIN_SECONDAIRE : joueur.getInventory().getHeldItemSlot();
+        long auClic = System.nanoTime() - debut;
+        getServer().getScheduler().runTask(this, () -> consommer(joueur, place, bon, auClic));
+    }
 
+    /**
+     * Prend un bon dans la case du clic et donne ce qu'il contient, d'un seul tenant sur le fil principal, comme les commandes
+     * tapées dans la console. Un joueur parti, un bon rangé ailleurs ou un serveur arrêté depuis le clic : rien n'est pris. Un
+     * bon n'est donc jamais pris sans que ses commandes partent.
+     */
+    private void consommer(Player joueur, int place, Bon bon, long auClic) {
+        if (getServer().getPlayer(joueur.getUniqueId()) != joueur) return;
+        long debut = System.nanoTime();
         PlayerInventory inventaire = joueur.getInventory();
-        ItemStack enMain = inventaire.getItem(main);
-        if (enMain.getAmount() > 1) {
-            enMain.setAmount(enMain.getAmount() - 1);
-            inventaire.setItem(main, enMain);
-        } else {
-            inventaire.setItem(main, null);
-        }
+        ItemStack pile = inventaire.getItem(place);
+        Reconnu reconnu = reconnaitre(pile);
+        if (reconnu == null || !reconnu.bon().id().equals(bon.id())) return;
+        inventaire.setItem(place, pile.getAmount() > 1 ? pile.asQuantity(pile.getAmount() - 1) : null);
 
         String nom = joueur.getName();
         String montant = bon.tirage() == null ? "" : String.valueOf(bon.tirage().tirer());
-        if (bon.messagePret() != null) joueur.sendMessage(bon.messagePret());
-        else envoyer(joueur, bon.message(), "{joueur}", nom, "{titre}", bon.titre(), "{bon}", bon.id(), "{montant}", montant);
-        if (bon.son() != null) joueur.playSound(joueur, bon.son().son(), SoundCategory.PLAYERS, bon.son().volume(), bon.son().hauteur());
-        if (bon.feu() != null) feuArtifice(joueur.getLocation(), bon.feu());
-
-        List<String> commandes = new ArrayList<>(bon.commandes().size() + 1);
-        for (String commande : bon.commandes()) {
-            commandes.add(remplacer(commande, "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
+        try {
+            if (bon.messagePret() != null) joueur.sendMessage(bon.messagePret());
+            else envoyer(joueur, bon.message(), "{joueur}", nom, "{titre}", bon.titre(), "{bon}", bon.id(), "{montant}", montant);
+            jouer(joueur, bon.son());
+            if (bon.feu() != null) feuArtifice(joueur.getLocation(), bon.feu());
+        } catch (RuntimeException e) {
+            // Le bon est pris : un texte ou un effet en erreur ne prive pas le joueur de ce qu'il contient
+            getLogger().log(Level.WARNING, "Message ou effet du bon « " + bon.id() + " » en erreur, ses commandes partent quand même", e);
         }
-        if (!r.journal().isBlank()) {
-            commandes.add(remplacer(r.journal(), "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
-        }
-        getServer().getScheduler().runTask(this, () -> commandes.forEach(this::lancer));
-
         utilisations.incrementAndGet();
-        nanosUtilisations.addAndGet(System.nanoTime() - debut);
+        nanosUtilisations.addAndGet(auClic + System.nanoTime() - debut);
+
+        for (String commande : bon.commandes()) {
+            lancer(remplacer(commande, "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
+        }
+        lancer(remplacer(reglages.journal(), "{joueur}", nom, "{bon}", bon.id(), "{titre}", bon.titre(), "{montant}", montant));
     }
 
     /** Remplace dans la main du joueur un bon d'une marque d'avant par le bon actuel, même quantité. */
